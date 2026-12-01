@@ -766,14 +766,21 @@ export class CkdSkdService {
       const br = await manager
         .createQueryBuilder(CkdSkdBatchReceipt, 'br')
         .setLock('pessimistic_write')
-        .leftJoinAndSelect('br.batch', 'batch')
-        .leftJoinAndSelect('br.receipt', 'receipt')
         .where('br.batchReceiptId = :id', { id: dto.batchReceiptId })
         .getOne();
 
       if (!br) throw new NotFoundException(`Batch receipt #${dto.batchReceiptId} not found`);
 
-      const fromWarehouseId = br.receipt?.warehouseId;
+      const [batch, receipt] = await Promise.all([
+        manager.findOne(CkdSkdBatch, { where: { batchId: br.batchId } }),
+        manager.findOne(ShipmentReceipt, { where: { receiptId: br.receiptId } }),
+      ]);
+      if (!batch) throw new NotFoundException(`Batch #${br.batchId} not found`);
+      if (!receipt) throw new NotFoundException(`Goods receipt #${br.receiptId} not found`);
+      br.batch = batch;
+      br.receipt = receipt;
+
+      const fromWarehouseId = receipt.warehouseId;
       if (!fromWarehouseId) {
         throw new BadRequestException('Source goods receipt does not have a warehouse assigned');
       }
