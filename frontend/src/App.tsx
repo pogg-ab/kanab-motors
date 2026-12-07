@@ -33,6 +33,7 @@ import { ReportsHubPage } from './pages/reports/ReportsHubPage';
 import { SparePartsPage } from './pages/spare-parts/SparePartsPage';
 import { CompanyProfilePage } from './pages/settings/CompanyProfilePage';
 import { CkdSkdIntegrationPage } from './pages/ckd-skd/CkdSkdIntegrationPage';
+import { ProductionManagementPage } from './pages/production/ProductionManagementPage';
 import { canAccessTab, getFirstAuthorizedTab } from './authz/permissions';
 
 function MainAppContent() {
@@ -141,6 +142,8 @@ function MainAppContent() {
         return 'Analytics: Import Pipeline Bottlenecks & Executive Reports';
       case 'ckd-skd':
         return 'Assembly Integration: CKD/SKD Batches, Customs Clearance & Serial Traceability';
+      case 'production':
+        return 'Manufacturing: Production Planning, BOMs, Orders & Job Cards';
       case 'statement':
         return 'Financial Engine: Customer Ledger & Statement of Account';
       case 'enquiries':
@@ -203,6 +206,7 @@ function MainAppContent() {
           {/* KMSICAMS-4 Pages */}
           {canAccessActiveTab && activeTab === 'inventory' && <InventoryPage />}
           {canAccessActiveTab && activeTab === 'ckd-skd' && <CkdSkdIntegrationPage />}
+          {canAccessActiveTab && activeTab === 'production' && <ProductionManagementPage />}
 
           {/* KMSICAMS-3 Pages */}
           {canAccessActiveTab && activeTab === 'shipments' &&

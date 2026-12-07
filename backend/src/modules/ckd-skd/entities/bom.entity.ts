@@ -30,8 +30,24 @@ export class Bom {
   @Column({ length: 20, default: '1.0' })
   version: string;
 
-  @Column({ length: 20, default: 'ACTIVE' })
-  status: string; // DRAFT, ACTIVE, ARCHIVED
+  @Column({ length: 20, default: 'DRAFT' })
+  status: string; // DRAFT, APPROVED, OBSOLETE (legacy ACTIVE treated as APPROVED)
+
+  @Column({ name: 'effective_from', type: 'date', nullable: true })
+  effectiveFrom?: string;
+
+  @Column({ name: 'effective_to', type: 'date', nullable: true })
+  effectiveTo?: string;
+
+  @Column({ name: 'approved_by', type: 'int', nullable: true })
+  approvedBy?: number;
+
+  @ManyToOne(() => AppUser, { nullable: true })
+  @JoinColumn({ name: 'approved_by' })
+  approver?: AppUser;
+
+  @Column({ name: 'approved_at', type: 'timestamptz', nullable: true })
+  approvedAt?: Date;
 
   @Column({ type: 'text', nullable: true })
   notes?: string;

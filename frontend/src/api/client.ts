@@ -2411,6 +2411,100 @@ export const api = {
   getCkdSkdIntegrationEvents: () =>
     apiClient.get<any[]>('/ckd-skd/events').then((r) => r.data),
 
+  // Work Package 2 – Production Planning, BOM & Production Order Management
+  getProductionDashboard: () =>
+    apiClient.get<any>('/production/dashboard').then((r) => r.data),
+  getProductionBoms: (params?: { itemId?: string; status?: string }) =>
+    apiClient.get<any[]>('/production/boms', { params }).then((r) => r.data),
+  getProductionBom: (id: string) =>
+    apiClient.get<any>(`/production/boms/${id}`).then((r) => r.data),
+  compareProductionBoms: (bomIdA: string, bomIdB: string) =>
+    apiClient.get<any>('/production/boms/compare', { params: { bomIdA, bomIdB } }).then((r) => r.data),
+  createProductionBom: (data: any) =>
+    apiClient.post<any>('/production/boms', data).then((r) => r.data),
+  updateProductionBom: (id: string, data: any) =>
+    apiClient.put<any>(`/production/boms/${id}`, data).then((r) => r.data),
+  createNewBomVersion: (id: string, version: string) =>
+    apiClient.post<any>(`/production/boms/${id}/new-version`, { version }).then((r) => r.data),
+  approveProductionBom: (id: string) =>
+    apiClient.post<any>(`/production/boms/${id}/approve`).then((r) => r.data),
+  obsoleteProductionBom: (id: string) =>
+    apiClient.post<any>(`/production/boms/${id}/obsolete`).then((r) => r.data),
+
+  getProductionPlans: (params?: { status?: string; warehouseId?: number; period?: string }) =>
+    apiClient.get<any[]>('/production/plans', { params }).then((r) => r.data),
+  getProductionPlanCalendar: (params?: { startDate?: string; endDate?: string }) =>
+    apiClient.get<any[]>('/production/plans/calendar', { params }).then((r) => r.data),
+  getProductionPlan: (id: string) =>
+    apiClient.get<any>(`/production/plans/${id}`).then((r) => r.data),
+  getProductionPlanAvailability: (id: string) =>
+    apiClient.get<any>(`/production/plans/${id}/availability`).then((r) => r.data),
+  createProductionPlan: (data: any) =>
+    apiClient.post<any>('/production/plans', data).then((r) => r.data),
+  updateProductionPlan: (id: string, data: any) =>
+    apiClient.put<any>(`/production/plans/${id}`, data).then((r) => r.data),
+  submitProductionPlan: (id: string) =>
+    apiClient.post<any>(`/production/plans/${id}/submit`).then((r) => r.data),
+  approveProductionPlan: (id: string) =>
+    apiClient.post<any>(`/production/plans/${id}/approve`).then((r) => r.data),
+  cancelProductionPlan: (id: string, reason: string) =>
+    apiClient.post<any>(`/production/plans/${id}/cancel`, { reason }).then((r) => r.data),
+
+  getProductionOrders: (params?: {
+    status?: string;
+    itemId?: string;
+    planId?: string;
+    warehouseId?: number;
+    startDate?: string;
+    endDate?: string;
+  }) => apiClient.get<any[]>('/production/orders', { params }).then((r) => r.data),
+  getProductionOrder: (id: string) =>
+    apiClient.get<any>(`/production/orders/${id}`).then((r) => r.data),
+  createProductionOrder: (data: any) =>
+    apiClient.post<any>('/production/orders', data).then((r) => r.data),
+  createOrderFromPlanLine: (lineId: string, quantity?: number) =>
+    apiClient.post<any>(`/production/orders/from-plan-line/${lineId}`, { quantity }).then((r) => r.data),
+  updateProductionOrder: (id: string, data: any) =>
+    apiClient.put<any>(`/production/orders/${id}`, data).then((r) => r.data),
+  getOrderAvailability: (id: string) =>
+    apiClient.get<any>(`/production/orders/${id}/availability`).then((r) => r.data),
+  submitProductionOrder: (id: string) =>
+    apiClient.post<any>(`/production/orders/${id}/submit`).then((r) => r.data),
+  approveProductionOrder: (id: string, comments?: string) =>
+    apiClient.post<any>(`/production/orders/${id}/approve`, { comments }).then((r) => r.data),
+  rejectProductionOrder: (id: string, reason: string) =>
+    apiClient.post<any>(`/production/orders/${id}/reject`, { reason }).then((r) => r.data),
+  reserveOrderMaterials: (id: string, data?: { allowPartial?: boolean; idempotencyKey?: string }) =>
+    apiClient.post<any>(`/production/orders/${id}/reserve`, data || {}).then((r) => r.data),
+  recordOrderException: (id: string, data: any) =>
+    apiClient.post<any>(`/production/orders/${id}/exceptions`, data).then((r) => r.data),
+  releaseProductionOrder: (id: string) =>
+    apiClient.post<any>(`/production/orders/${id}/release`).then((r) => r.data),
+  cancelProductionOrder: (id: string, reason: string) =>
+    apiClient.post<any>(`/production/orders/${id}/cancel`, { reason }).then((r) => r.data),
+  completeOrderUnits: (id: string, productionUnitIds: string[]) =>
+    apiClient.post<any>(`/production/orders/${id}/complete-units`, { productionUnitIds }).then((r) => r.data),
+  generateProductionUnits: (id: string) =>
+    apiClient.post<any[]>(`/production/orders/${id}/generate-units`).then((r) => r.data),
+  assignUnitVin: (unitId: string, data: { vinNumber?: string; serialId?: string; reason?: string }) =>
+    apiClient.post<any>(`/production/units/${unitId}/assign-vin`, data).then((r) => r.data),
+  getOrderVinHistory: (id: string) =>
+    apiClient.get<any[]>(`/production/orders/${id}/vin-history`).then((r) => r.data),
+  bulkAssignOrderVins: (
+    id: string,
+    assignments: Array<{ productionUnitId: string; vinNumber?: string; serialId?: string; reason?: string }>,
+  ) => apiClient.post<any>(`/production/orders/${id}/bulk-assign-vin`, { assignments }).then((r) => r.data),
+  getOperationTemplates: (itemId?: string) =>
+    apiClient.get<any[]>('/production/operation-templates', { params: itemId ? { itemId } : undefined }).then((r) => r.data),
+  createOperationTemplate: (data: any) =>
+    apiClient.post<any>('/production/operation-templates', data).then((r) => r.data),
+  generateJobCardsForOrder: (id: string) =>
+    apiClient.post<any[]>(`/production/orders/${id}/generate-job-cards`).then((r) => r.data),
+  assignJobCard: (jobCardId: string, data: { assignedUserId?: number; workstation?: string }) =>
+    apiClient.patch<any>(`/production/job-cards/${jobCardId}/assign`, data).then((r) => r.data),
+  updateJobCardStatus: (jobCardId: string, data: { status: string; completionComments?: string; actualDurationMinutes?: number }) =>
+    apiClient.patch<any>(`/production/job-cards/${jobCardId}/status`, data).then((r) => r.data),
+
 };
 
 // ============================================================================
