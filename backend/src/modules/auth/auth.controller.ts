@@ -16,6 +16,7 @@ import {
   LoginDto,
   UpdateUserDto,
   UpdateRolePermissionsDto,
+  CreateRoleDto,
   CheckPermissionDto,
 } from './dto/auth.dto';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -36,6 +37,13 @@ export class AuthController {
   @ApiOperation({ summary: 'List all system roles with descriptions, display names, and system role flags' })
   getRoles() {
     return this.authService.getRoles();
+  }
+
+  @RequirePermissions('ROLES_MANAGE')
+  @Post('roles')
+  @ApiOperation({ summary: 'Create a custom role with a default permission set' })
+  createRole(@Body() dto: CreateRoleDto) {
+    return this.authService.createRole(dto);
   }
 
   @RequirePermissions('ROLES_MANAGE')

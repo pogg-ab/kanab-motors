@@ -6,6 +6,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   MinLength,
   Matches,
@@ -123,6 +124,32 @@ export class UpdateRolePermissionsDto {
   @ValidateNested({ each: true })
   @Type(() => PermissionToggleDto)
   permissions: PermissionToggleDto[];
+}
+
+export class CreateRoleDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(50)
+  @Matches(/^[A-Z][A-Z0-9_]*$/, {
+    message: 'Role name must use uppercase letters, numbers, and underscores, and start with a letter.',
+  })
+  roleName: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  displayName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  description?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  permissions?: string[];
 }
 
 export class CheckPermissionDto {

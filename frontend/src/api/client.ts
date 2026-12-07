@@ -2,7 +2,7 @@ import axios from 'axios';
 
 export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? 'http://localhost:3052/api' : '/api');
+  (import.meta.env.DEV ? 'https://kanab.skylinkict.com/api' : '/api');
 
 export function resolveCompanyAssetUrl(assetPath?: string | null): string | undefined {
   const trimmed = assetPath?.trim();
@@ -2064,6 +2064,8 @@ export const api = {
   login: (data: { email?: string; username?: string; password?: string }) =>
     apiClient.post<{ access_token: string; user: AppUser }>('/auth/login', data).then((r) => r.data),
   getRoles: () => apiClient.get<Role[]>('/auth/roles').then((r) => r.data),
+  createRole: (data: { roleName: string; displayName?: string; description?: string; permissions?: string[] }) =>
+    apiClient.post<Role>('/auth/roles', data).then((r) => r.data),
   getPermissions: () => apiClient.get<SystemPermission[]>('/auth/permissions').then((r) => r.data),
   getUsers: () => apiClient.get<AppUser[]>('/auth/users').then((r) => r.data),
   getUser: (id: number) => apiClient.get<AppUser>(`/auth/users/${id}`).then((r) => r.data),

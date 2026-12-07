@@ -19,6 +19,7 @@ import {
   LoginDto,
   UpdateUserDto,
   UpdateRolePermissionsDto,
+  CreateRoleDto,
   PASSWORD_REGEX,
   PASSWORD_MESSAGE,
 } from './dto/auth.dto';
@@ -72,7 +73,23 @@ export const SYSTEM_PERMISSIONS: SystemPermission[] = [
   { key: 'STOCK_RECEIPTS_CREATE', label: 'Receive Non-Serialized Stock', category: 'Vehicle Fleet & Inventory', description: 'Record opening balances and receipts for non-serialized stock items' },
   { key: 'STOCK_ADJUSTMENTS_CREATE', label: 'Create Stock Adjustments', category: 'Vehicle Fleet & Inventory', description: 'Submit stock quantity and condition adjustment requests' },
   { key: 'STOCK_ADJUSTMENTS_APPROVE', label: 'Approve Stock Adjustments', category: 'Vehicle Fleet & Inventory', description: 'Approve stock adjustments and post inventory balances' },
+  { key: 'INVENTORY_VIEW', label: 'View Inventory Balances', category: 'Vehicle Fleet & Inventory', description: 'View stock levels, availability, reservations, and warehouse balances' },
   { key: 'PRODUCTION_RECEIPTS_CREATE', label: 'Record Assembly Intake', category: 'Vehicle Fleet & Inventory', description: 'Receive locally assembled units into inventory' },
+
+  // Production Planning & Assembly (Work Package 2)
+  { key: 'PRODUCTION_VIEW', label: 'View Production Dashboard', category: 'Production & Assembly', description: 'View production KPIs and shortage summaries' },
+  { key: 'PRODUCTION_PLANS_VIEW', label: 'View Production Plans', category: 'Production & Assembly', description: 'View production plans, timelines, and material checks' },
+  { key: 'PRODUCTION_PLANS_CREATE', label: 'Create and Submit Production Plans', category: 'Production & Assembly', description: 'Create, edit, submit, and revise production plans' },
+  { key: 'PRODUCTION_PLANS_APPROVE', label: 'Approve and Cancel Production Plans', category: 'Production & Assembly', description: 'Approve or cancel submitted production plans' },
+  { key: 'BOM_VIEW', label: 'View Bills of Materials', category: 'Production & Assembly', description: 'View BOMs and compare versions' },
+  { key: 'BOM_MANAGE', label: 'Create and Edit Draft BOMs', category: 'Production & Assembly', description: 'Create, update, and version draft bills of materials' },
+  { key: 'BOM_APPROVE', label: 'Approve and Obsolete BOMs', category: 'Production & Assembly', description: 'Approve BOM versions and mark approved versions obsolete' },
+  { key: 'PRODUCTION_ORDERS_VIEW', label: 'View Production Orders', category: 'Production & Assembly', description: 'View production orders, availability, units, and history' },
+  { key: 'PRODUCTION_ORDERS_CREATE', label: 'Create and Submit Production Orders', category: 'Production & Assembly', description: 'Create, edit, and submit production orders' },
+  { key: 'PRODUCTION_ORDERS_APPROVE', label: 'Approve and Cancel Production Orders', category: 'Production & Assembly', description: 'Approve, reject, and cancel production orders' },
+  { key: 'PRODUCTION_ORDERS_RELEASE', label: 'Reserve Materials and Release Orders', category: 'Production & Assembly', description: 'Reserve inventory, record release exceptions, and release orders to assembly' },
+  { key: 'JOB_CARDS_VIEW', label: 'View Job Cards and Operation Templates', category: 'Production & Assembly', description: 'View assembly operations, templates, and job cards' },
+  { key: 'JOB_CARDS_MANAGE', label: 'Manage Job Cards and Templates', category: 'Production & Assembly', description: 'Create operation templates, assign job cards, and update execution status' },
 
   // Sales Enquiries & Quotes (KMSICAMS-2)
   { key: 'ENQUIRIES_VIEW', label: 'View Sales Enquiries', category: 'Sales Pipeline', description: 'Access customer price enquiries and vehicle quotations' },
@@ -157,6 +174,33 @@ export class AuthService {
 
   async getRoles(): Promise<Role[]> {
     return this.roleRepo.find({ order: { roleId: 'ASC' } });
+  }
+
+  async createRole(dto: CreateRoleDto): Promise<Role> {
+    const roleName = dto.roleName.trim().toUpperCase();
+    if (roleName === 'ADMIN') {
+      throw new BadRequestException('The ADMIN role is reserved for the built-in system administrator.');
+    }
+    const allowedPermissions = new Set(SYSTEM_PERMISSIONS.map((permission) => permission.key));
+    const requestedPermissions = [...new Set((dto.permissions || []).map((permission) => permission.trim().toUpperCase()))];
+    if (requestedPermissions.includes('ALL_PERMISSIONS')) {
+      throw new BadRequestException('ALL_PERMISSIONS is reserved for the built-in system administrator.');
+    }
+    const unknownPermissions = requestedPermissions.filter((permission) => !allowedPermissions.has(permission));
+    if (unknownPermissions.length > 0) {
+      throw new BadRequestException(`Unknown permission(s): ${unknownPermissions.join(', ')}`);
+    }
+    const existing = await this.roleRepo.findOne({ where: { roleName } });
+    if (existing) throw new ConflictException(`Role "${roleName}" already exists`);
+
+    const role = this.roleRepo.create({
+      roleName,
+      displayName: dto.displayName?.trim() || roleName.replace(/_/g, ' '),
+      description: dto.description?.trim() || undefined,
+      permissions: requestedPermissions,
+      isSystemRole: false,
+    });
+    return this.roleRepo.save(role);
   }
 
   async getPermissions(): Promise<SystemPermission[]> {

@@ -213,8 +213,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isOpe
       label: 'Production & BOM',
       module: 'Planning, Orders & Job Cards',
       icon: Wrench,
-      badge: 'WP2',
-      badgeColor: 'cyan',
       permissions: TAB_PERMISSIONS.production,
     },
   ];

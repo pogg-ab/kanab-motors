@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Users,
   Shield,
@@ -29,6 +30,25 @@ import { LivePermissionSimulatorTab } from './LivePermissionSimulatorTab';
 import { ModalErrorAlert } from '../../components/ModalErrorAlert';
 import { formatApiError } from '../../utils/error';
 
+// Keep WP2 permissions available in the access editor when the connected API
+// has not yet been updated with the production permission catalog.
+const PRODUCTION_PERMISSION_FALLBACKS: SystemPermission[] = [
+  { key: 'INVENTORY_VIEW', label: 'View Inventory Balances', category: 'Vehicle Fleet & Inventory', description: 'View stock levels, availability, reservations, and warehouse balances' },
+  { key: 'PRODUCTION_VIEW', label: 'View Production Dashboard', category: 'Production & Assembly', description: 'View production KPIs and shortage summaries' },
+  { key: 'PRODUCTION_PLANS_VIEW', label: 'View Production Plans', category: 'Production & Assembly', description: 'View production plans, timelines, and material checks' },
+  { key: 'PRODUCTION_PLANS_CREATE', label: 'Create and Submit Production Plans', category: 'Production & Assembly', description: 'Create, edit, submit, and revise production plans' },
+  { key: 'PRODUCTION_PLANS_APPROVE', label: 'Approve and Cancel Production Plans', category: 'Production & Assembly', description: 'Approve or cancel submitted production plans' },
+  { key: 'BOM_VIEW', label: 'View Bills of Materials', category: 'Production & Assembly', description: 'View BOMs and compare versions' },
+  { key: 'BOM_MANAGE', label: 'Create and Edit Draft BOMs', category: 'Production & Assembly', description: 'Create, update, and version draft bills of materials' },
+  { key: 'BOM_APPROVE', label: 'Approve and Obsolete BOMs', category: 'Production & Assembly', description: 'Approve BOM versions and mark approved versions obsolete' },
+  { key: 'PRODUCTION_ORDERS_VIEW', label: 'View Production Orders', category: 'Production & Assembly', description: 'View production orders, availability, units, and history' },
+  { key: 'PRODUCTION_ORDERS_CREATE', label: 'Create and Submit Production Orders', category: 'Production & Assembly', description: 'Create, edit, and submit production orders' },
+  { key: 'PRODUCTION_ORDERS_APPROVE', label: 'Approve and Cancel Production Orders', category: 'Production & Assembly', description: 'Approve, reject, and cancel production orders' },
+  { key: 'PRODUCTION_ORDERS_RELEASE', label: 'Reserve Materials and Release Orders', category: 'Production & Assembly', description: 'Reserve inventory, record release exceptions, and release orders to assembly' },
+  { key: 'JOB_CARDS_VIEW', label: 'View Job Cards and Operation Templates', category: 'Production & Assembly', description: 'View assembly operations, templates, and job cards' },
+  { key: 'JOB_CARDS_MANAGE', label: 'Manage Job Cards and Templates', category: 'Production & Assembly', description: 'Create operation templates, assign job cards, and update execution status' },
+];
+
 export const UsersPage: React.FC = () => {
   const { user: currentUser, hasPermission } = useAuth();
   const canCreateUser = hasPermission('USERS_CREATE') || hasPermission('USERS_EDIT');
@@ -51,6 +71,14 @@ export const UsersPage: React.FC = () => {
   // Modal state for register
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [userError, setUserError] = useState<string | null>(null);
+  const [showCreateRoleModal, setShowCreateRoleModal] = useState(false);
+  const [roleError, setRoleError] = useState<string | null>(null);
+  const [roleForm, setRoleForm] = useState({
+    roleName: '',
+    displayName: '',
+    description: '',
+    permissions: [] as string[],
+  });
 
   // Create form state
   const [createForm, setCreateForm] = useState({
@@ -89,7 +117,11 @@ export const UsersPage: React.FC = () => {
       ]);
       setUsers(uData);
       setRoles(rData);
-      setPermissions(pData);
+      const permissionKeys = new Set(pData.map((permission) => permission.key));
+      setPermissions([
+        ...pData,
+        ...PRODUCTION_PERMISSION_FALLBACKS.filter((permission) => !permissionKeys.has(permission.key)),
+      ]);
       if (rData.length > 0 && createForm.roleId === 1) {
         setCreateForm((prev) => ({
           ...prev,
@@ -309,6 +341,35 @@ export const UsersPage: React.FC = () => {
     } catch (err: any) {
       setUserError(formatApiError(err, 'Failed to register user'));
     }
+  };
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManageRoles) return;
+    setRoleError(null);
+    const roleName = roleForm.roleName.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_]{1,49}$/.test(roleName)) {
+      setRoleError('Use 2–50 uppercase letters, numbers, or underscores, starting with a letter.');
+      return;
+    }
+    try {
+      const role = await api.createRole({ ...roleForm, roleName });
+      setRoles((current) => [...current, role].sort((a, b) => a.roleId - b.roleId));
+      setRoleForm({ roleName: '', displayName: '', description: '', permissions: [] });
+      setShowCreateRoleModal(false);
+      showNotification('success', `Role ${role.displayName || role.roleName} created successfully.`);
+    } catch (err: any) {
+      setRoleError(formatApiError(err, 'Failed to create role'));
+    }
+  };
+
+  const handleToggleRolePermission = (key: string) => {
+    setRoleForm((current) => ({
+      ...current,
+      permissions: current.permissions.includes(key)
+        ? current.permissions.filter((permission) => permission !== key)
+        : [...current.permissions, key],
+    }));
   };
 
   // Group permissions by category
@@ -1030,6 +1091,19 @@ export const UsersPage: React.FC = () => {
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </button>
+          {canManageRoles && (
+            <button
+              onClick={() => {
+                setRoleError(null);
+                setShowCreateRoleModal(true);
+              }}
+              className="btn btn-secondary"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', height: '40px' }}
+            >
+              <Shield size={16} />
+              <span>Create Role</span>
+            </button>
+          )}
           {canCreateUser && (
           <button
             onClick={() => {
@@ -1935,6 +2009,82 @@ export const UsersPage: React.FC = () => {
           </div>
         </div>
       )}
+      {showCreateRoleModal && createPortal((
+        <div
+          className="modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2000,
+            background: 'rgba(5, 10, 20, 0.85)',
+            backdropFilter: 'blur(10px)',
+            WebkitBackdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+        >
+          <form
+            onSubmit={handleCreateRole}
+            className="card"
+            style={{ width: 'min(760px, 100%)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+          >
+            <div style={{ padding: '1.1rem 1.4rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Create Custom Role</h2>
+                <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted)', fontSize: '0.78rem' }}>Create a reusable role and set its default permissions.</p>
+              </div>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowCreateRoleModal(false)} aria-label="Close">
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ padding: '1.25rem 1.4rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              <ModalErrorAlert error={roleError} onDismiss={() => setRoleError(null)} />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.9rem' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  Role Code *
+                  <input required maxLength={50} value={roleForm.roleName} onChange={(e) => setRoleForm({ ...roleForm, roleName: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} placeholder="e.g. PRODUCTION_PLANNER" style={{ display: 'block', width: '100%', marginTop: '0.35rem', padding: '0.6rem 0.7rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-primary)' }} />
+                </label>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  Display Name
+                  <input maxLength={100} value={roleForm.displayName} onChange={(e) => setRoleForm({ ...roleForm, displayName: e.target.value })} placeholder="e.g. Production Planner" style={{ display: 'block', width: '100%', marginTop: '0.35rem', padding: '0.6rem 0.7rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-primary)' }} />
+                </label>
+              </div>
+              <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                Description
+                <input maxLength={255} value={roleForm.description} onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })} placeholder="Describe what this role is responsible for" style={{ display: 'block', width: '100%', marginTop: '0.35rem', padding: '0.6rem 0.7rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-primary)' }} />
+              </label>
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                  <strong style={{ fontSize: '0.8rem' }}>Default Permissions ({roleForm.permissions.length})</strong>
+                  <button type="button" className="btn btn-secondary" style={{ padding: '0.3rem 0.55rem', fontSize: '0.72rem' }} onClick={() => setRoleForm((current) => ({ ...current, permissions: permissions.filter((p) => p.key !== 'ALL_PERMISSIONS').map((p) => p.key) }))}>Select all</button>
+                </div>
+                <div style={{ maxHeight: '38vh', overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '0.75rem' }}>
+                  {Object.entries(permissionCategories).map(([category, categoryPermissions]) => (
+                    <div key={category} style={{ marginBottom: '0.75rem' }}>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--accent-cyan)', textTransform: 'uppercase', marginBottom: '0.4rem' }}>{category}</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '0.35rem' }}>
+                        {categoryPermissions.filter((permission) => permission.key !== 'ALL_PERMISSIONS').map((permission) => (
+                          <label key={permission.key} title={permission.description} style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', padding: '0.35rem', borderRadius: 'var(--radius-sm)', background: roleForm.permissions.includes(permission.key) ? 'rgba(0, 210, 211, 0.08)' : 'transparent', fontSize: '0.72rem', cursor: 'pointer' }}>
+                            <input type="checkbox" checked={roleForm.permissions.includes(permission.key)} onChange={() => handleToggleRolePermission(permission.key)} />
+                            <span>{permission.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.7rem', margin: '0.4rem 0 0' }}>Super Admin Access is reserved for the built-in ADMIN role.</p>
+              </div>
+            </div>
+            <div style={{ padding: '0.9rem 1.4rem', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowCreateRoleModal(false)}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={saving}>Create Role</button>
+            </div>
+          </form>
+        </div>
+      ), document.body)}
     </div>
   );
 };
