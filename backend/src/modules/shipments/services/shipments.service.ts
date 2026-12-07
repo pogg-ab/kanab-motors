@@ -688,10 +688,57 @@ export class ShipmentsService {
         throw new BadRequestException('Invalid or missing shipment line ID');
       }
 
+      // Retrieve PO line & Product classification to auto-identify CKD/SKD assembly materials
+      const poLine = line.poLineId
+        ? await queryRunner.manager.findOne(PurchaseOrderLine, {
+            where: { poLineId: line.poLineId },
+            relations: ['item'],
+          })
+        : null;
+      const procurementPurpose = poLine?.procurementPurpose || 'GENERAL_PURCHASE';
+      const productType = (poLine?.item?.itemType || '').toUpperCase();
+
+      if (
+        (procurementPurpose === 'CKD_ASSEMBLY' || procurementPurpose === 'SKD_ASSEMBLY') &&
+        (productType === 'SPARE_PART' || productType === 'GENERAL_ITEM')
+      ) {
+        throw new BadRequestException(
+          `Classification mismatch: PO line purpose is ${procurementPurpose}, but product ${poLine?.item?.itemCode || ''} is classified as ${productType}.`,
+        );
+      }
+      if (procurementPurpose === 'SPARE_PARTS' && (productType === 'CKD_KIT' || productType === 'SKD_KIT')) {
+        throw new BadRequestException(
+          `Classification mismatch: PO line purpose is SPARE_PARTS, but product ${poLine?.item?.itemCode || ''} is classified as ${productType}.`,
+        );
+      }
+
+      const assemblyType =
+        procurementPurpose === 'CKD_ASSEMBLY'
+          ? 'CKD'
+          : procurementPurpose === 'SKD_ASSEMBLY'
+          ? 'SKD'
+          : null;
+      const isAssemblyMaterial = assemblyType !== null;
+
+      if (
+        assemblyType &&
+        shipment.ckdSkdClassification &&
+        shipment.ckdSkdClassification !== 'CBU' &&
+        shipment.ckdSkdClassification !== 'MIXED' &&
+        shipment.ckdSkdClassification !== assemblyType
+      ) {
+        throw new BadRequestException(
+          `Shipment/PO mismatch: PO line indicates ${assemblyType}, while shipment ${shipment.shipmentNumber} is classified as ${shipment.ckdSkdClassification}.`,
+        );
+      }
+
       // 1. Record shipment_receipt directly via SQL to guarantee column values are passed
       const receiptRows = await queryRunner.query(
-        `INSERT INTO shipment_receipt (shipment_line_id, quantity_received, warehouse_id, notes, received_by)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO shipment_receipt (
+           shipment_line_id, quantity_received, warehouse_id, notes, received_by,
+           po_line_id, procurement_purpose, assembly_type, is_assembly_material
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING *`,
         [
           actualLineId,
@@ -699,6 +746,10 @@ export class ShipmentsService {
           dto.warehouseId ? Number(dto.warehouseId) : null,
           dto.notes || null,
           dto.userId ? Number(dto.userId) : null,
+          poLine?.poLineId || line.poLineId || null,
+          procurementPurpose,
+          assemblyType,
+          isAssemblyMaterial,
         ],
       );
 
@@ -711,6 +762,10 @@ export class ShipmentsService {
         notes: rawReceipt.notes,
         receivedBy: rawReceipt.received_by,
         receivedAt: rawReceipt.received_at,
+        poLineId: rawReceipt.po_line_id ? String(rawReceipt.po_line_id) : undefined,
+        procurementPurpose: rawReceipt.procurement_purpose,
+        assemblyType: rawReceipt.assembly_type,
+        isAssemblyMaterial: Boolean(rawReceipt.is_assembly_material),
       });
 
       await queryRunner.manager.update(ShipmentLine, actualLineId, {

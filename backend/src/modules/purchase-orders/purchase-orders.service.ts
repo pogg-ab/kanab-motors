@@ -55,10 +55,20 @@ export class PurchaseOrdersService {
     private readonly dataSource: DataSource,
   ) {}
 
-  private async lineDefaults(lines: {itemId:string;uom?:string}[]) {
+  private async lineDefaults(lines: {itemId:string;uom?:string;procurementPurpose?:string}[]) {
     const items=await this.productRepo.find({where:{itemId:In(lines.map(l=>l.itemId))},relations:['uom']});
-    const map=new Map(items.map(i=>[i.itemId,{description:i.itemName,uom:i.uom?.uomName}]));
+    const map=new Map(items.map(i=>[i.itemId,{description:i.itemName,uom:i.uom?.uomName,itemType:i.itemType}]));
     if (lines.some(l=>!map.has(l.itemId))) throw new BadRequestException('One or more products do not exist');
+    for (const l of lines) {
+      const prodType = (map.get(l.itemId)?.itemType || '').toUpperCase();
+      const purpose = (l.procurementPurpose || 'GENERAL_PURCHASE').toUpperCase();
+      if ((purpose === 'CKD_ASSEMBLY' || purpose === 'SKD_ASSEMBLY') && (prodType === 'SPARE_PART' || prodType === 'GENERAL_ITEM')) {
+        throw new BadRequestException(`Mismatch: PO line purpose ${purpose} is incompatible with product classification ${prodType}`);
+      }
+      if (purpose === 'SPARE_PARTS' && (prodType === 'CKD_KIT' || prodType === 'SKD_KIT')) {
+        throw new BadRequestException(`Mismatch: PO line purpose SPARE_PARTS is incompatible with product classification ${prodType}`);
+      }
+    }
     const units=await this.dataSource.query('SELECT uom_name FROM unit_of_measure');
     const valid=new Set(units.map((u: any)=>u.uom_name.toUpperCase()));
     ['PCS', 'PIECE', 'UNIT', 'SET', 'BOX', 'KG', 'MTR', 'LTR', 'PKT', 'BAG'].forEach(u => valid.add(u));
@@ -262,6 +272,7 @@ export class PurchaseOrdersService {
           hsnSacCode: l.hsnSacCode || '',
           uom: l.uom || productDefaults.get(l.itemId)?.uom || '',
           itemDescription: l.itemDescription || productDefaults.get(l.itemId)?.description,
+          procurementPurpose: l.procurementPurpose || 'GENERAL_PURCHASE',
         }),
       );
 
@@ -520,6 +531,7 @@ export class PurchaseOrdersService {
             hsnSacCode: line.hsnSacCode || '',
             uom: line.uom || productDefaults.get(line.itemId)?.uom || '',
             itemDescription: line.itemDescription || productDefaults.get(line.itemId)?.description,
+            procurementPurpose: line.procurementPurpose || 'GENERAL_PURCHASE',
           }),
         );
         await queryRunner.manager.save(PurchaseOrderLine, updatedLines);

@@ -150,6 +150,7 @@ export const ProductsPage: React.FC = () => {
   const [editFormData, setEditFormData] = useState({
     itemCode: '',
     itemName: '',
+    itemType: 'VEHICLE',
     categoryId: '' as string | number,
     brandId: '' as string | number,
     model: '',
@@ -210,6 +211,7 @@ export const ProductsPage: React.FC = () => {
   const [formData, setFormData] = useState({
     itemCode: '',
     itemName: '',
+    itemType: 'VEHICLE',
     categoryId: '' as string | number,
     brandId: '' as string | number,
     model: '',
@@ -302,6 +304,7 @@ export const ProductsPage: React.FC = () => {
     setFormData({
       itemCode: '',
       itemName: '',
+      itemType: 'VEHICLE',
       categoryId: currentCats[0]?.categoryId || '',
       brandId: currentBrands[0]?.brandId || '',
       model: '',
@@ -335,6 +338,7 @@ export const ProductsPage: React.FC = () => {
         ...specsPayload(),
         itemCode: formData.itemCode.trim().toUpperCase(),
         itemName: formData.itemName.trim(),
+        itemType: formData.itemType,
         categoryId: Number(formData.categoryId),
         brandId: formData.brandId ? Number(formData.brandId) : undefined,
         model: formData.model.trim() || undefined,
@@ -363,6 +367,7 @@ export const ProductsPage: React.FC = () => {
     setEditFormData({
       itemCode: item.itemCode,
       itemName: item.itemName,
+      itemType: item.itemType || 'VEHICLE',
       categoryId: item.categoryId || (item.category?.categoryId ?? ''),
       brandId: item.brandId || (item.brand?.brandId ?? ''),
       model: item.model || '',
@@ -395,6 +400,7 @@ export const ProductsPage: React.FC = () => {
         ...specsPayload(),
         itemCode: editFormData.itemCode.trim().toUpperCase(),
         itemName: editFormData.itemName.trim(),
+        itemType: editFormData.itemType,
         categoryId: Number(editFormData.categoryId),
         brandId: editFormData.brandId ? Number(editFormData.brandId) : undefined,
         model: editFormData.model.trim() || undefined,
@@ -1180,6 +1186,22 @@ export const ProductsPage: React.FC = () => {
                     </select>
                   </div>
                 </div>
+                <div className="form-group">
+                  <label className="form-label">Product Classification *</label>
+                  <select
+                    className="select-field"
+                    required
+                    value={formData.itemType}
+                    onChange={(e) => setFormData({ ...formData, itemType: e.target.value })}
+                  >
+                    <option value="VEHICLE">Finished Vehicle (VEHICLE)</option>
+                    <option value="CKD_KIT">CKD Kit (CKD_KIT)</option>
+                    <option value="SKD_KIT">SKD Kit (SKD_KIT)</option>
+                    <option value="CKD_COMPONENT">Assembly Component (CKD_COMPONENT)</option>
+                    <option value="SPARE_PART">Spare Part (SPARE_PART)</option>
+                    <option value="GENERAL_ITEM">General Inventory Item (GENERAL_ITEM)</option>
+                  </select>
+                </div>
 
                 {/* Vehicle Specifications: Colour, Engine Capacity, Battery Power (Stories 2.1 & 2.2) */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
@@ -1420,6 +1442,22 @@ export const ProductsPage: React.FC = () => {
                       ))}
                     </select>
                   </div>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Product Classification *</label>
+                  <select
+                    className="select-field"
+                    required
+                    value={editFormData.itemType}
+                    onChange={(e) => setEditFormData({ ...editFormData, itemType: e.target.value })}
+                  >
+                    <option value="VEHICLE">Finished Vehicle (VEHICLE)</option>
+                    <option value="CKD_KIT">CKD Kit (CKD_KIT)</option>
+                    <option value="SKD_KIT">SKD Kit (SKD_KIT)</option>
+                    <option value="CKD_COMPONENT">Assembly Component (CKD_COMPONENT)</option>
+                    <option value="SPARE_PART">Spare Part (SPARE_PART)</option>
+                    <option value="GENERAL_ITEM">General Inventory Item (GENERAL_ITEM)</option>
+                  </select>
                 </div>
 
                 {/* Edit Vehicle Specifications: Colour, Engine Capacity, Battery Power */}

@@ -59,4 +59,7 @@ export class PurchaseOrderLine {
 
   @Column({ name: 'item_description', type: 'text', nullable: true })
   itemDescription?: string;
+
+  @Column({ name: 'procurement_purpose', type: 'varchar', length: 30, default: 'GENERAL_PURCHASE' })
+  procurementPurpose: string; // CKD_ASSEMBLY, SKD_ASSEMBLY, SPARE_PARTS, GENERAL_PURCHASE, OTHER
 }

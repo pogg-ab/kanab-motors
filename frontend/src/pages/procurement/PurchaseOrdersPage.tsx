@@ -54,6 +54,7 @@ type PurchaseOrderFormLine = {
   hsnSacCode?: string;
   uom?: string;
   itemDescription?: string;
+  procurementPurpose?: string;
 };
 
 const normalizeWholeNumberInput = (value: string) => value.replace(/[^0-9]/g, '');
@@ -185,7 +186,7 @@ export const PurchaseOrdersPage: React.FC = () => {
   const [importers, setImporters] = useState<CompanyImporter[]>([]);
   const [importerId, setImporterId] = useState<number | ''>('');
   const [lines, setLines] = useState<PurchaseOrderFormLine[]>([
-    { itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS' },
+    { itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS', procurementPurpose: 'GENERAL_PURCHASE' },
   ]);
 
   const [saving, setSaving] = useState<boolean>(false);
@@ -287,7 +288,7 @@ export const PurchaseOrdersPage: React.FC = () => {
     const activeImporters = importers.filter((i) => i.isActive !== false);
     const preferredImporter = activeImporters.find((i) => i.isDefault) || activeImporters[0];
     setImporterId(preferredImporter?.importerId ?? '');
-    setLines([{ itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS' }]);
+    setLines([{ itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS', procurementPurpose: 'GENERAL_PURCHASE' }]);
     setPoError(null);
     setEditingOrder(null);
   };
@@ -328,6 +329,7 @@ export const PurchaseOrdersPage: React.FC = () => {
         hsnSacCode: l.hsnSacCode || '8711.20',
         uom: l.uom || 'PCS',
         itemDescription: l.itemDescription,
+        procurementPurpose: l.procurementPurpose || 'GENERAL_PURCHASE',
       })),
     );
     setPoError(null);
@@ -337,7 +339,7 @@ export const PurchaseOrdersPage: React.FC = () => {
   const handleAddLine = () => {
     setLines([
       ...lines,
-      { itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS' },
+      { itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS', procurementPurpose: 'GENERAL_PURCHASE' },
     ]);
   };
 
@@ -417,6 +419,7 @@ export const PurchaseOrdersPage: React.FC = () => {
           hsnSacCode: l.hsnSacCode || '8711.20',
           uom: l.uom || 'PCS',
           itemDescription: l.itemDescription?.trim(),
+          procurementPurpose: l.procurementPurpose || 'GENERAL_PURCHASE',
         })),
         userId: user?.userId || 1,
       };
@@ -1143,7 +1146,8 @@ export const PurchaseOrdersPage: React.FC = () => {
                         <tr style={{ background: 'var(--bg-table-header)', borderBottom: '1px solid var(--border-color)' }}>
                           <th style={{ padding: '0.65rem 0.75rem', width: '5%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>SL.</th>
                           <th style={{ padding: '0.65rem 0.75rem', width: '14%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>ITEM CODE</th>
-                          <th style={{ padding: '0.65rem 0.75rem', width: '30%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>DESCRIPTION OF GOODS</th>
+                          <th style={{ padding: '0.65rem 0.75rem', width: '26%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>DESCRIPTION OF GOODS</th>
+                          <th style={{ padding: '0.65rem 0.75rem', width: '14%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>PURPOSE</th>
                           <th style={{ padding: '0.65rem 0.75rem', width: '10%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>HSN/SAC</th>
                           <th style={{ padding: '0.65rem 0.75rem', width: '8%', textAlign: 'right', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>QTY</th>
                           <th style={{ padding: '0.65rem 0.75rem', width: '7%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>UOM</th>
@@ -1158,6 +1162,11 @@ export const PurchaseOrdersPage: React.FC = () => {
                             <td style={{ padding: '0.65rem 0.75rem' }} className="font-mono text-cyan-400">{l.item?.itemCode || `ITM-${l.itemId}`}</td>
                             <td style={{ padding: '0.65rem 0.75rem' }}>
                               <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{l.itemDescription || l.item?.itemName}</div>
+                            </td>
+                            <td style={{ padding: '0.65rem 0.75rem' }}>
+                              <span className="badge badge-subtle" style={{ fontSize: '0.65rem' }}>
+                                {(l.procurementPurpose || 'GENERAL_PURCHASE').replace(/_/g, ' ')}
+                              </span>
                             </td>
                             <td style={{ padding: '0.65rem 0.75rem' }} className="font-mono">{l.hsnSacCode || '8711.20'}</td>
                             <td style={{ padding: '0.65rem 0.75rem', textAlign: 'right', fontWeight: 700, color: 'var(--text-primary)' }}>{l.quantityOrdered}</td>
@@ -1865,8 +1874,9 @@ export const PurchaseOrdersPage: React.FC = () => {
                     <table className="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.825rem' }}>
                       <thead>
                         <tr style={{ background: 'var(--bg-table-header)', borderBottom: '1px solid var(--border-color)' }}>
-                          <th style={{ padding: '0.6rem 0.5rem', width: '28%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>PRODUCT *</th>
-                          <th style={{ padding: '0.6rem 0.5rem', width: '13%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>HSN/SAC</th>
+                          <th style={{ padding: '0.6rem 0.5rem', width: '24%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>PRODUCT *</th>
+                          <th style={{ padding: '0.6rem 0.5rem', width: '16%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>PURPOSE *</th>
+                          <th style={{ padding: '0.6rem 0.5rem', width: '11%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>HSN/SAC</th>
                           <th style={{ padding: '0.6rem 0.5rem', width: '10%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>QTY *</th>
                           <th style={{ padding: '0.6rem 0.5rem', width: '12%', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>UOM</th>
                           <th style={{ padding: '0.6rem 0.5rem', width: '17%', textAlign: 'right', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>UNIT PRICE ({currency}) *</th>
@@ -1893,6 +1903,20 @@ export const PurchaseOrdersPage: React.FC = () => {
                                       {p.itemCode} - {p.itemName}
                                     </option>
                                   ))}
+                                </select>
+                              </td>
+                              <td style={{ padding: '0.5rem 0.45rem' }}>
+                                <select
+                                  className="input w-full text-xs"
+                                  style={{ minWidth: '135px', padding: '0.4rem 0.45rem' }}
+                                  value={l.procurementPurpose || 'GENERAL_PURCHASE'}
+                                  onChange={(e) => handleLineChange(idx, 'procurementPurpose', e.target.value)}
+                                >
+                                  <option value="CKD_ASSEMBLY">CKD_ASSEMBLY</option>
+                                  <option value="SKD_ASSEMBLY">SKD_ASSEMBLY</option>
+                                  <option value="SPARE_PARTS">SPARE_PARTS</option>
+                                  <option value="GENERAL_PURCHASE">GENERAL_PURCHASE</option>
+                                  <option value="OTHER">OTHER</option>
                                 </select>
                               </td>
                               <td style={{ padding: '0.5rem 0.45rem' }}>
