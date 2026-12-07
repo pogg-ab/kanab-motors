@@ -1067,10 +1067,16 @@ export class CkdSkdService {
   }
 
   async getBomByProduct(itemId: string) {
-    return this.bomRepo.find({
-      where: { itemId, status: 'ACTIVE' },
-      relations: ['item', 'lines', 'lines.componentItem', 'lines.uom'],
-    });
+    return this.bomRepo
+      .createQueryBuilder('b')
+      .leftJoinAndSelect('b.item', 'item')
+      .leftJoinAndSelect('b.lines', 'lines')
+      .leftJoinAndSelect('lines.componentItem', 'componentItem')
+      .leftJoinAndSelect('lines.uom', 'uom')
+      .where('b.itemId = :itemId', { itemId })
+      .andWhere('b.status IN (:...statuses)', { statuses: ['APPROVED', 'ACTIVE'] })
+      .orderBy('b.createdAt', 'DESC')
+      .getMany();
   }
 
   async createBom(

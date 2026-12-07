@@ -29,6 +29,7 @@ import { SparePartsModule } from './modules/spare-parts/spare-parts.module';
 import { ImportRequisitionsModule } from './modules/import-requisitions/import-requisitions.module';
 import { CompanyProfileModule } from './modules/company-profile/company-profile.module';
 import { CkdSkdModule } from './modules/ckd-skd/ckd-skd.module';
+import { ProductionModule } from './modules/production/production.module';
 import { PermissionGuard } from './common/guards/permission.guard';
 
 @Module({
@@ -64,6 +65,7 @@ import { PermissionGuard } from './common/guards/permission.guard';
     ImportRequisitionsModule,
     CompanyProfileModule,
     CkdSkdModule,
+    ProductionModule,
   ],
   providers: [
     {

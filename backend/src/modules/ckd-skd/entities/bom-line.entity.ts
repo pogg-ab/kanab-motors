@@ -43,4 +43,19 @@ export class BomLine {
 
   @Column({ name: 'serial_type', length: 20, nullable: true })
   serialType?: string;
+
+  @Column({ length: 250, nullable: true })
+  specification?: string;
+
+  @Column({ name: 'is_optional', type: 'boolean', default: false })
+  isOptional: boolean;
+
+  @Column({ name: 'wastage_percent', type: 'numeric', precision: 6, scale: 2, default: 0 })
+  wastagePercent: number;
+
+  @Column({ name: 'is_critical', type: 'boolean', default: false })
+  isCritical: boolean;
+
+  @Column({ name: 'applicable_variant', length: 100, nullable: true })
+  applicableVariant?: string;
 }
