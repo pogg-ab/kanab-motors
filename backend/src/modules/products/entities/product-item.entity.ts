@@ -87,8 +87,8 @@ export class ProductItem {
   @Column({ name: 'is_individually_tracked', type: 'boolean', default: false })
   isIndividuallyTracked: boolean;
 
-  @Column({ name: 'item_type', length: 20, default: 'VEHICLE' })
-  itemType: string;
+  @Column({ name: 'item_type', length: 30, default: 'VEHICLE' })
+  itemType: string; // VEHICLE, CKD_KIT, SKD_KIT, CKD_COMPONENT, SPARE_PART, GENERAL_ITEM
 
   @Column({ name: 'part_number', length: 100, nullable: true })
   partNumber?: string;

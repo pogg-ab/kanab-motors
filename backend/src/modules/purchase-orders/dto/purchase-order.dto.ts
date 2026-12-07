@@ -41,6 +41,10 @@ export class CreatePOLineDto {
   @IsOptional()
   @IsString()
   itemDescription?: string;
+
+  @IsOptional()
+  @IsIn(['CKD_ASSEMBLY', 'SKD_ASSEMBLY', 'SPARE_PARTS', 'GENERAL_PURCHASE', 'OTHER'])
+  procurementPurpose?: string;
 }
 
 export class CreatePODto {

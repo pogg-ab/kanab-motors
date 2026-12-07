@@ -293,6 +293,7 @@ export interface ProductItem {
   itemId: string;
   itemCode: string;
   itemName: string;
+  itemType?: string;
   categoryId: number;
   category?: ProductCategory;
   brandId?: number;
@@ -701,6 +702,7 @@ export interface PurchaseOrderLine {
   hsnSacCode?: string;
   uom?: string;
   itemDescription?: string;
+  procurementPurpose?: string;
 }
 
 export interface CompanyProfile {

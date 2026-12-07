@@ -446,6 +446,23 @@ async function ensureSequences() {
         processed_at TIMESTAMPTZ
       );
       CREATE INDEX IF NOT EXISTS idx_integration_event_status ON integration_event(processing_status, created_at);
+
+      -- Manager Review Enhancements: PO Line Procurement Purpose, Product Classification & Receipt Auto-Identification
+      ALTER TABLE purchase_order_line
+        ADD COLUMN IF NOT EXISTS procurement_purpose VARCHAR(30) NOT NULL DEFAULT 'GENERAL_PURCHASE';
+
+      ALTER TABLE product_item
+        ALTER COLUMN item_type TYPE VARCHAR(30);
+
+      ALTER TABLE shipment_receipt
+        ADD COLUMN IF NOT EXISTS po_line_id BIGINT,
+        ADD COLUMN IF NOT EXISTS procurement_purpose VARCHAR(30),
+        ADD COLUMN IF NOT EXISTS assembly_type VARCHAR(10),
+        ADD COLUMN IF NOT EXISTS is_assembly_material BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS ckd_skd_batch_id BIGINT;
+
+      CREATE INDEX IF NOT EXISTS idx_shipment_receipt_po_line ON shipment_receipt(po_line_id);
+      CREATE INDEX IF NOT EXISTS idx_shipment_receipt_batch ON shipment_receipt(ckd_skd_batch_id);
     `);
   } catch (err) {
     console.warn('⚠️ Sequence initialization note:', (err as any)?.message || err);

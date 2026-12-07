@@ -969,7 +969,7 @@ export const CkdSkdIntegrationPage: React.FC = () => {
                     <option value="">-- Select Goods Receipt --</option>
                     {availableReceipts.map((r) => (
                       <option key={r.receiptId} value={r.receiptId}>
-                        Receipt #{r.receiptId} · {r.shipmentLine?.shipment?.shipmentNumber || 'Shipment'} · {r.warehouse?.warehouseName || 'WH'} (Unlinked: {r.unlinkedQuantity} / {r.quantityReceived})
+                        Receipt #{r.receiptId} · {r.poNumber || 'PO'} · {r.shipmentLine?.shipment?.shipmentNumber || 'Shipment'} · [{r.assemblyType || r.procurementPurpose || 'GENERAL'}] · {r.warehouse?.warehouseName || 'WH'} (Unlinked: {r.unlinkedQuantity} / {r.quantityReceived})
                       </option>
                     ))}
                   </select>

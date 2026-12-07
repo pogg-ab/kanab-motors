@@ -46,4 +46,19 @@ export class ShipmentReceipt {
 
   @Column({ type: 'text', nullable: true })
   notes?: string;
+
+  @Column({ name: 'po_line_id', type: 'bigint', nullable: true })
+  poLineId?: string;
+
+  @Column({ name: 'procurement_purpose', type: 'varchar', length: 30, nullable: true })
+  procurementPurpose?: string;
+
+  @Column({ name: 'assembly_type', type: 'varchar', length: 10, nullable: true })
+  assemblyType?: string; // CKD, SKD, or NULL
+
+  @Column({ name: 'is_assembly_material', type: 'boolean', default: false })
+  isAssemblyMaterial: boolean;
+
+  @Column({ name: 'ckd_skd_batch_id', type: 'bigint', nullable: true })
+  ckdSkdBatchId?: string;
 }

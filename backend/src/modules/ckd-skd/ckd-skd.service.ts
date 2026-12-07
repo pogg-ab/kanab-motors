@@ -317,7 +317,20 @@ export class CkdSkdService {
         receivedQuantity: Number(dto.receivedQuantity),
         createdBy: userId,
       });
+
+      // Validate assembly_type mismatch when receipt carries PO-inherited classification
+      if (receipt.assemblyType && receipt.assemblyType !== batch.kitType) {
+        throw new BadRequestException(
+          `Classification mismatch: Receipt #${receipt.receiptId} is classified as ${receipt.assemblyType} from PO line, which cannot be linked to ${batch.kitType} batch ${batch.batchCode}.`,
+        );
+      }
+
       const savedLink = await manager.save(CkdSkdBatchReceipt, link);
+
+      // Persist ckd_skd_batch_id back onto shipment_receipt for direct traceability
+      await manager.update(ShipmentReceipt, receipt.receiptId, {
+        ckdSkdBatchId: batch.batchId,
+      });
 
       await this.emitIntegrationEvent(manager, {
         eventType: 'CKD_SKD_RECEIPT_CONFIRMED',
@@ -349,7 +362,7 @@ export class CkdSkdService {
 
   async getAvailableReceipts() {
     const receipts = await this.receiptRepo.find({
-      relations: ['shipmentLine', 'shipmentLine.shipment', 'shipmentLine.poLine', 'shipmentLine.poLine.item', 'warehouse'],
+      relations: ['shipmentLine', 'shipmentLine.shipment', 'shipmentLine.poLine', 'shipmentLine.poLine.purchaseOrder', 'shipmentLine.poLine.item', 'warehouse'],
       order: { receivedAt: 'DESC' },
       take: 100,
     });
@@ -361,11 +374,23 @@ export class CkdSkdService {
         (linkedByReceipt.get(String(l.receiptId)) || 0) + Number(l.receivedQuantity),
       );
     }
-    return receipts.map((r) => ({
-      ...r,
-      linkedQuantity: linkedByReceipt.get(String(r.receiptId)) || 0,
-      unlinkedQuantity: Math.max(0, Number(r.quantityReceived) - (linkedByReceipt.get(String(r.receiptId)) || 0)),
-    }));
+    return receipts.map((r) => {
+      const poLine = r.shipmentLine?.poLine;
+      const derivedPurpose = r.procurementPurpose || poLine?.procurementPurpose || 'GENERAL_PURCHASE';
+      const derivedAssemblyType =
+        r.assemblyType ||
+        (derivedPurpose === 'CKD_ASSEMBLY' ? 'CKD' : derivedPurpose === 'SKD_ASSEMBLY' ? 'SKD' : null);
+      return {
+        ...r,
+        poLineId: r.poLineId || poLine?.poLineId,
+        poNumber: poLine?.purchaseOrder?.poNumber,
+        procurementPurpose: derivedPurpose,
+        assemblyType: derivedAssemblyType,
+        isAssemblyMaterial: r.isAssemblyMaterial || derivedAssemblyType !== null,
+        linkedQuantity: linkedByReceipt.get(String(r.receiptId)) || 0,
+        unlinkedQuantity: Math.max(0, Number(r.quantityReceived) - (linkedByReceipt.get(String(r.receiptId)) || 0)),
+      };
+    });
   }
 
   // =========================================================================
