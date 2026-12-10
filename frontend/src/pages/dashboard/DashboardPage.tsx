@@ -1,25 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   LayoutDashboard,
   TrendingUp,
-  Receipt,
   CarFront,
   Clock,
-  ShieldCheck,
   CheckCircle2,
-  DollarSign,
-  Boxes,
-  ArrowRight,
   RefreshCw,
   Calendar,
   Layers,
-  Building,
   Users,
   Download,
-  Check,
-  Coins,
-  RotateCcw,
-  Sparkles,
+  ArrowUpRight,
+  Search,
+  Wallet,
+  Receipt,
+  CreditCard,
+  AlertCircle,
+  BarChart3,
 } from 'lucide-react';
 import {
   api,
@@ -27,29 +24,53 @@ import {
   SalesCrossTabItem,
 } from '../../api/client';
 import { formatApiError } from '../../utils/error';
+import './DashboardPage.css';
 
 interface DashboardPageProps {
   onNavigateTab?: (tab: string) => void;
 }
 
+type DatePreset = 'today' | 'week' | 'month' | 'custom';
+
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateTab }) => {
   const [loading, setLoading] = useState<boolean>(true);
-  const [datePreset, setDatePreset] = useState<'today' | 'week' | 'month' | 'custom'>('today');
+  const [datePreset, setDatePreset] = useState<DatePreset>('today');
   const [startDate, setStartDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [customStartDate, setCustomStartDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [customEndDate, setCustomEndDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [dateError, setDateError] = useState<string>('');
   const [loadError, setLoadError] = useState<string>('');
+  const [matrixQuery, setMatrixQuery] = useState<string>('');
 
   const [summary, setSummary] = useState<ManagementDashboardSummary | null>(null);
   const [crossTab, setCrossTab] = useState<SalesCrossTabItem[]>([]);
 
-  useEffect(() => {
-    applyPreset('today');
+  const fetchData = useCallback(async (sDate: string, eDate: string) => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [sum, ct] = await Promise.all([
+        api.getManagementDashboardSummary({ startDate: sDate, endDate: eDate }),
+        api.getSalesPerformanceCrossTab({ startDate: sDate, endDate: eDate }),
+      ]);
+
+      setSummary(sum);
+      setCrossTab(ct);
+    } catch (error) {
+      console.error('Failed to load management dashboard data', error);
+      setLoadError(formatApiError(error, 'Could not apply the selected filters. Please refresh and try again.'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const applyPreset = (preset: 'today' | 'week' | 'month' | 'custom') => {
+  useEffect(() => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    void fetchData(todayStr, todayStr);
+  }, [fetchData]);
+
+  const applyPreset = (preset: DatePreset) => {
     setDatePreset(preset);
     setDateError('');
     const now = new Date();
@@ -63,7 +84,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateTab }) =
       fetchData(todayStr, todayStr);
     } else if (preset === 'week') {
       const start = new Date(now);
-      start.setDate(now.getDate() - now.getDay()); // Sunday
+      start.setDate(now.getDate() - now.getDay());
       const startStr = start.toISOString().split('T')[0];
       setStartDate(startStr);
       setEndDate(todayStr);
@@ -82,25 +103,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateTab }) =
     } else {
       setCustomStartDate(startDate);
       setCustomEndDate(endDate);
-    }
-  };
-
-  const fetchData = async (sDate: string, eDate: string) => {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const [sum, ct] = await Promise.all([
-        api.getManagementDashboardSummary({ startDate: sDate, endDate: eDate }),
-        api.getSalesPerformanceCrossTab({ startDate: sDate, endDate: eDate }),
-      ]);
-
-      setSummary(sum);
-      setCrossTab(ct);
-    } catch (error) {
-      console.error('Failed to load management dashboard data', error);
-      setLoadError(formatApiError(error, 'Could not apply the selected filters. Please refresh and try again.'));
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -123,12 +125,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateTab }) =
 
   const formatETB = (val?: number | string) => {
     const num = Number(val) || 0;
-    return (
-      num.toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }) + ' ETB'
-    );
+    return `${num.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })} ETB`;
+  };
+
+  const formatPeriodLabel = (s: string, e: string) => {
+    if (s === e) return s;
+    return `${s} → ${e}`;
+  };
+
+  const getInitials = (name: string) => {
+    const parts = (name || 'U').trim().split(/\s+/);
+    return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() || '').join('') || 'U';
   };
 
   const moneyChartRows = [
@@ -147,31 +157,37 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateTab }) =
     { label: 'Ready for Delivery', value: Number(summary?.vehicles_ready_for_delivery || 0), color: 'var(--accent-cyan)' },
   ];
   const fleetChartMax = Math.max(...fleetChartRows.map((row) => row.value), 1);
+  const totalFleetUnits = fleetChartRows.reduce((acc, r) => acc + r.value, 0);
   const matrixChartMax = Math.max(...crossTab.map((row) => Number(row.total_sales || 0)), 1);
 
-  const DashboardBar = ({ label, value, max, color, amount = false }: { label: string; value: number; max: number; color: string; amount?: boolean }) => {
-    const width = Math.max(value > 0 ? 5 : 0, Math.min(100, (value / max) * 100));
-    return (
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', fontSize: '0.8rem', marginBottom: '0.35rem' }}>
-          <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{label}</span>
-          <span style={{ fontFamily: 'monospace', fontWeight: 700, color: color }}>
-            {amount ? formatETB(value) : `${value.toLocaleString('en-US')} units`}
-          </span>
-        </div>
-        <div style={{ height: '8px', background: 'rgba(255, 255, 255, 0.06)', borderRadius: '999px', overflow: 'hidden' }}>
-          <div style={{ height: '100%', width: `${width}%`, background: color, borderRadius: '999px', transition: 'width 0.4s ease' }} />
-        </div>
-      </div>
+  const filteredCrossTab = useMemo(() => {
+    const q = matrixQuery.trim().toLowerCase();
+    if (!q) return crossTab;
+    return crossTab.filter(
+      (r) =>
+        (r.salesperson_name || '').toLowerCase().includes(q) ||
+        (r.model || '').toLowerCase().includes(q) ||
+        (r.item_name || '').toLowerCase().includes(q)
     );
-  };
+  }, [crossTab, matrixQuery]);
+
+  const matrixTotals = useMemo(() => {
+    return filteredCrossTab.reduce(
+      (acc, r) => ({
+        invoices: acc.invoices + (Number(r.invoice_count) || 0),
+        units: acc.units + (Number(r.units_sold) || 0),
+        sales: acc.sales + (Number(r.total_sales) || 0),
+      }),
+      { invoices: 0, units: 0, sales: 0 }
+    );
+  }, [filteredCrossTab]);
 
   const exportCrossTabCSV = () => {
-    if (!crossTab.length) return;
+    if (!filteredCrossTab.length) return;
     const headers = ['Salesperson', 'Model', 'Product Name', 'Invoice Count', 'Units Sold', 'Total Sales (ETB)'];
-    const rows = crossTab.map((r) => [
-      r.salesperson_name,
-      r.model || 'Standard',
+    const rows = filteredCrossTab.map((r) => [
+      `"${r.salesperson_name}"`,
+      `"${r.model || 'Standard'}"`,
       `"${r.item_name}"`,
       r.invoice_count,
       r.units_sold,
@@ -185,542 +201,598 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateTab }) =
     link.click();
   };
 
-  return (
-    <div style={{ padding: '2rem', maxWidth: '1600px', margin: '0 auto', color: 'var(--text-primary)' }}>
-      {/* Breadcrumbs & Header */}
-      <div style={{ marginBottom: '1.75rem' }}>
-        <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-cyan)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span>★ Executive Intelligence</span>
-          <span style={{ color: 'var(--text-muted)' }}>/</span>
-          <span>Analytics & Performance</span>
-          <span style={{ color: 'var(--text-muted)' }}>/</span>
-          <span style={{ color: 'var(--text-primary)' }}>Executive Management Dashboard</span>
+  const DashboardBar = ({
+    label,
+    value,
+    max,
+    color,
+    amount = false,
+  }: {
+    label: string;
+    value: number;
+    max: number;
+    color: string;
+    amount?: boolean;
+  }) => {
+    const width = Math.max(value > 0 ? 4 : 0, Math.min(100, (value / max) * 100));
+    return (
+      <div className="exec-bar-row">
+        <div className="exec-bar-meta">
+          <span className="exec-bar-label" title={label}>{label}</span>
+          <span className="exec-bar-val" style={{ color }}>
+            {amount ? formatETB(value) : `${value.toLocaleString('en-US')} units`}
+          </span>
         </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-            <div style={{ padding: '0.6rem', background: 'rgba(6, 182, 212, 0.12)', border: '1px solid rgba(6, 182, 212, 0.3)', borderRadius: 'var(--radius-md)', color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <LayoutDashboard size={24} />
-            </div>
-            <div>
-              <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
-                Executive Management Dashboard
-              </h1>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-                Real-time executive oversight, cross-module financial intelligence & sales performance analytics
-              </div>
-            </div>
-          </div>
-
-          {/* Date Filter Bar & Refresh */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <div
-              style={{
-                display: 'flex',
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-color)',
-                borderRadius: 'var(--radius-md)',
-                padding: '0.25rem',
-                gap: '0.25rem',
-              }}
-            >
-              {[
-                { id: 'today', label: 'Today' },
-                { id: 'week', label: 'This Week' },
-                { id: 'month', label: 'This Month' },
-                { id: 'custom', label: 'Custom' },
-              ].map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => applyPreset(p.id as any)}
-                  className={datePreset === p.id ? 'btn btn-cyan' : 'btn btn-secondary'}
-                  style={{
-                    padding: '0.35rem 0.8rem',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    borderRadius: 'var(--radius-sm)',
-                    border: datePreset === p.id ? 'none' : 'transparent',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-
-            {datePreset === 'custom' && (
-              <form onSubmit={handleCustomDateSubmit} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <input
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                  style={{
-                    padding: '0.4rem 0.6rem',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `1px solid ${dateError ? 'var(--accent-rose)' : 'var(--border-color)'}`,
-                    background: 'var(--bg-secondary)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.8rem',
-                  }}
-                />
-                <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>to</span>
-                <input
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                  style={{
-                    padding: '0.4rem 0.6rem',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `1px solid ${dateError ? 'var(--accent-rose)' : 'var(--border-color)'}`,
-                    background: 'var(--bg-secondary)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.8rem',
-                  }}
-                />
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="btn btn-cyan"
-                  style={{
-                    padding: '0.4rem 0.85rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    cursor: loading ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {loading ? 'Applying...' : 'Apply'}
-                </button>
-                {dateError && (
-                  <span style={{ color: 'var(--accent-rose)', fontSize: '0.75rem', fontWeight: 600 }}>
-                    {dateError}
-                  </span>
-                )}
-              </form>
-            )}
-
-            <button
-              onClick={() => fetchData(startDate, endDate)}
-              disabled={loading}
-              className="btn btn-secondary"
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-            >
-              <RefreshCw size={15} className={loading ? 'spin' : ''} />
-              Refresh
-            </button>
-          </div>
+        <div className="exec-bar-track">
+          <div className="exec-bar-fill" style={{ width: `${width}%`, background: color }} />
         </div>
       </div>
+    );
+  };
 
+  const renderSkeletonValue = (width = '130px') => (
+    <div className="exec-skeleton" style={{ width, height: '28px' }} />
+  );
+
+  const isInitialLoad = loading && !summary;
+
+  return (
+    <div className="exec-dashboard">
+      {/* Header & Controls */}
+      <header className="exec-dash-header">
+        <div className="exec-dash-title-group">
+          <div className="exec-dash-icon">
+            <LayoutDashboard size={22} />
+          </div>
+          <div>
+            <h1 className="exec-dash-title">Executive Overview</h1>
+            <div className="exec-dash-subtitle">
+              <span>Real-time financial intelligence, fleet capacity & sales performance</span>
+              <span className="exec-period-pill">
+                <Calendar size={12} style={{ color: 'var(--accent-cyan)' }} />
+                {formatPeriodLabel(startDate, endDate)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="exec-dash-controls">
+          <div className="exec-segmented" role="group" aria-label="Date range preset">
+            {[
+              { id: 'today', label: 'Today' },
+              { id: 'week', label: 'This Week' },
+              { id: 'month', label: 'This Month' },
+              { id: 'custom', label: 'Custom' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => applyPreset(p.id as DatePreset)}
+                className={`exec-seg-btn ${datePreset === p.id ? 'active' : ''}`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => fetchData(startDate, endDate)}
+            disabled={loading}
+            className="btn btn-secondary"
+            style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.48rem 0.9rem', fontSize: '0.8rem' }}
+          >
+            <RefreshCw size={14} className={loading ? 'spin' : ''} />
+            <span>{loading ? 'Syncing' : 'Refresh'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Custom Date Range Bar */}
+      {datePreset === 'custom' && (
+        <form onSubmit={handleCustomDateSubmit} className="exec-custom-date-bar">
+          <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginRight: '0.25rem' }}>
+            Custom Range:
+          </span>
+          <input
+            type="date"
+            value={customStartDate}
+            onChange={(e) => setCustomStartDate(e.target.value)}
+            className={`exec-date-input ${dateError ? 'error' : ''}`}
+          />
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>to</span>
+          <input
+            type="date"
+            value={customEndDate}
+            onChange={(e) => setCustomEndDate(e.target.value)}
+            className={`exec-date-input ${dateError ? 'error' : ''}`}
+          />
+          <button
+            type="submit"
+            disabled={loading}
+            className="btn btn-cyan"
+            style={{ padding: '0.4rem 0.9rem', fontSize: '0.78rem', fontWeight: 700 }}
+          >
+            {loading ? 'Applying...' : 'Apply Range'}
+          </button>
+          {dateError && (
+            <span style={{ color: 'var(--accent-rose)', fontSize: '0.76rem', fontWeight: 600 }}>
+              {dateError}
+            </span>
+          )}
+        </form>
+      )}
+
+      {/* Error Banner */}
       {loadError && (
         <div
           style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.65rem',
             background: 'rgba(244, 63, 94, 0.1)',
             border: '1px solid rgba(244, 63, 94, 0.35)',
             color: 'var(--accent-rose)',
             borderRadius: 'var(--radius-md)',
-            padding: '0.85rem 1.25rem',
-            marginBottom: '1.5rem',
-            fontSize: '0.85rem',
+            padding: '0.85rem 1.15rem',
+            fontSize: '0.84rem',
             fontWeight: 600,
           }}
         >
-          {loadError}
+          <AlertCircle size={17} />
+          <span>{loadError}</span>
         </div>
       )}
 
-      {/* SECTION 1: Period Sales & Physical Fleet Inventory */}
-      <div style={{ marginBottom: '2rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--accent-cyan)', boxShadow: '0 0 10px var(--accent-cyan)' }} />
-            <h2 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Period Sales & Physical Fleet Inventory
-            </h2>
-          </div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', background: 'rgba(15, 23, 42, 0.6)', padding: '0.3rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
-            Active Filter: <strong style={{ color: 'var(--accent-cyan)' }}>{startDate}</strong> to <strong style={{ color: 'var(--accent-cyan)' }}>{endDate}</strong>
-          </span>
+      {/* SECTION 1: Financial & Order Snapshot (4 Balanced Cards) */}
+      <section className="exec-section">
+        <div className="exec-section-header">
+          <h2 className="exec-section-title">
+            <span className="exec-section-dot" style={{ background: 'var(--accent-cyan)' }} />
+            Financial & Order Snapshot
+          </h2>
+          <span className="exec-section-meta">Consolidated from invoices, bookings & customer ledgers</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.25rem' }}>
-          {/* Tile 1: Total Sales */}
-          <div className="card" style={{ padding: '1.35rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-cyan)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Total Period Sales
-                </div>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--accent-cyan)', marginTop: '0.4rem', fontFamily: 'monospace' }}>
-                  {formatETB(summary?.total_sales)}
-                </div>
-              </div>
-              <div style={{ padding: '0.5rem', background: 'rgba(6, 182, 212, 0.12)', borderRadius: 'var(--radius-md)', color: 'var(--accent-cyan)' }}>
-                <TrendingUp size={20} />
+        <div className="exec-kpi-grid">
+          {/* Total Period Sales */}
+          <div
+            className={`exec-kpi-card hero ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('invoices')}
+          >
+            <div className="exec-kpi-top">
+              <span className="exec-kpi-label">Total Period Sales</span>
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(0, 210, 211, 0.14)', color: 'var(--accent-cyan)' }}>
+                <TrendingUp size={18} />
               </div>
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-              Approved invoices: <strong style={{ color: 'var(--text-primary)' }}>{summary?.invoice_count || 0}</strong>
+            <div className="exec-kpi-value" style={{ color: 'var(--accent-cyan)' }}>
+              {isInitialLoad ? renderSkeletonValue('160px') : formatETB(summary?.total_sales)}
             </div>
-          </div>
-
-          {/* Tile 2: Available Inventory */}
-          <div className="card" style={{ padding: '1.35rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-emerald)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Available Fleet Stock
-                </div>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--accent-emerald)', marginTop: '0.4rem', fontFamily: 'monospace' }}>
-                  {(summary?.vehicles_available || 0).toLocaleString()} <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Units</span>
-                </div>
-              </div>
-              <div style={{ padding: '0.5rem', background: 'rgba(16, 185, 129, 0.12)', borderRadius: 'var(--radius-md)', color: 'var(--accent-emerald)' }}>
-                <CarFront size={20} />
-              </div>
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-              Immediate delivery available
-            </div>
-          </div>
-
-          {/* Tile 3: Reserved Inventory */}
-          <div className="card" style={{ padding: '1.35rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-amber)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Reserved Inventory
-                </div>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--accent-amber)', marginTop: '0.4rem', fontFamily: 'monospace' }}>
-                  {(summary?.vehicles_reserved || 0).toLocaleString()} <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Units</span>
-                </div>
-              </div>
-              <div style={{ padding: '0.5rem', background: 'rgba(245, 158, 11, 0.12)', borderRadius: 'var(--radius-md)', color: 'var(--accent-amber)' }}>
-                <Clock size={20} />
-              </div>
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-              Locked for verified bookings
-            </div>
-          </div>
-
-          {/* Tile 4: Vehicles Awaiting Allotment */}
-          <div className="card" style={{ padding: '1.35rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-purple)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Pending Allotments
-                </div>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--accent-purple)', marginTop: '0.4rem', fontFamily: 'monospace' }}>
-                  {(summary?.pending_allotment_requests || 0).toLocaleString()}
-                </div>
-              </div>
-              <div style={{ padding: '0.5rem', background: 'rgba(168, 85, 247, 0.12)', borderRadius: 'var(--radius-md)', color: 'var(--accent-purple)' }}>
-                <Layers size={20} />
-              </div>
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-              Requests awaiting approval
-            </div>
-          </div>
-
-          {/* Tile 5: Vehicles Ready for Delivery */}
-          <div className="card" style={{ padding: '1.35rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-cyan)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Ready for Delivery
-                </div>
-                <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--accent-cyan)', marginTop: '0.4rem', fontFamily: 'monospace' }}>
-                  {(summary?.vehicles_ready_for_delivery || 0).toLocaleString()} <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Units</span>
-                </div>
-              </div>
-              <div style={{ padding: '0.5rem', background: 'rgba(6, 182, 212, 0.12)', borderRadius: 'var(--radius-md)', color: 'var(--accent-cyan)' }}>
-                <CheckCircle2 size={20} />
-              </div>
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-              PDI completed & gate pass ready
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 2: Customer Accounts, Bookings & Financial Ledgers */}
-      <div style={{ marginBottom: '2rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--accent-amber)', boxShadow: '0 0 10px var(--accent-amber)' }} />
-            <h2 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Customer Accounts, Bookings & Financial Ledgers
-            </h2>
-          </div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-            Live figures consolidated from Customer Ledgers, Booking Orders & Settlements
-          </span>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.25rem' }}>
-          {/* Total Bookings */}
-          <div className="card" style={{ padding: '1.25rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-cyan)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Bookings</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(6, 182, 212, 0.1)', color: 'var(--accent-cyan)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700 }}>ORDERS</span>
-            </div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, marginTop: '0.4rem', fontFamily: 'monospace', color: 'var(--text-primary)' }}>
-              {(summary?.total_bookings || 0).toLocaleString()}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-              Created in selected period
+            <div className="exec-kpi-footer">
+              <span>
+                Approved invoices: <strong style={{ color: 'var(--text-primary)' }}>{summary?.invoice_count || 0}</strong>
+              </span>
+              {onNavigateTab && <ArrowUpRight size={15} className="exec-kpi-arrow" />}
             </div>
           </div>
 
           {/* Customer Deposits */}
-          <div className="card" style={{ padding: '1.25rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-emerald)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Customer Deposits</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--accent-emerald)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700 }}>PAYMENTS</span>
+          <div
+            className={`exec-kpi-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('payments')}
+          >
+            <div className="exec-kpi-top">
+              <span className="exec-kpi-label">Customer Deposits</span>
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(16, 185, 129, 0.12)', color: 'var(--accent-emerald)' }}>
+                <Wallet size={18} />
+              </div>
             </div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, marginTop: '0.4rem', fontFamily: 'monospace', color: 'var(--accent-emerald)' }}>
-              {formatETB(summary?.total_customer_deposits)}
+            <div className="exec-kpi-value" style={{ color: 'var(--accent-emerald)' }}>
+              {isInitialLoad ? renderSkeletonValue('150px') : formatETB(summary?.total_customer_deposits)}
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-              Confirmed period deposits
-            </div>
-          </div>
-
-          {/* Outstanding Balance */}
-          <div className="card" style={{ padding: '1.25rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-rose)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Outstanding Balance</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(244, 63, 94, 0.1)', color: 'var(--accent-rose)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700 }}>RECEIVABLES</span>
-            </div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, marginTop: '0.4rem', fontFamily: 'monospace', color: 'var(--accent-rose)' }}>
-              {formatETB(summary?.outstanding_customer_balance)}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-              Unsettled invoice balance
+            <div className="exec-kpi-footer">
+              <span>Confirmed period deposits</span>
+              {onNavigateTab && <ArrowUpRight size={15} className="exec-kpi-arrow" />}
             </div>
           </div>
 
-          {/* Available Credit */}
-          <div className="card" style={{ padding: '1.25rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-purple)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Customer Credit</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(168, 85, 247, 0.1)', color: 'var(--accent-purple)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700 }}>CREDIT</span>
+          {/* Outstanding Receivables */}
+          <div
+            className={`exec-kpi-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('statement')}
+          >
+            <div className="exec-kpi-top">
+              <span className="exec-kpi-label">Outstanding Receivables</span>
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(244, 63, 94, 0.12)', color: 'var(--accent-rose)' }}>
+                <Receipt size={18} />
+              </div>
             </div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, marginTop: '0.4rem', fontFamily: 'monospace', color: 'var(--accent-purple)' }}>
-              {formatETB(summary?.customer_credit_balance)}
+            <div className="exec-kpi-value" style={{ color: 'var(--accent-rose)' }}>
+              {isInitialLoad ? renderSkeletonValue('150px') : formatETB(summary?.outstanding_customer_balance)}
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-              Unallocated client credits
-            </div>
-          </div>
-
-          {/* Excess Payments */}
-          <div className="card" style={{ padding: '1.25rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-amber)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Excess Overpayments</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.1)', color: 'var(--accent-amber)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700 }}>OVERPAID</span>
-            </div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, marginTop: '0.4rem', fontFamily: 'monospace', color: 'var(--accent-amber)' }}>
-              {formatETB(summary?.excess_payments)}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-              Awaiting credit/refund routing
+            <div className="exec-kpi-footer">
+              <span>Unsettled invoice balance</span>
+              {onNavigateTab && <ArrowUpRight size={15} className="exec-kpi-arrow" />}
             </div>
           </div>
 
-          {/* Pending Refunds */}
-          <div className="card" style={{ padding: '1.25rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-rose)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Pending Refunds</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(244, 63, 94, 0.1)', color: 'var(--accent-rose)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700 }}>QUEUE</span>
+          {/* Total Bookings */}
+          <div
+            className={`exec-kpi-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('bookings')}
+          >
+            <div className="exec-kpi-top">
+              <span className="exec-kpi-label">Total Bookings</span>
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(99, 102, 241, 0.12)', color: 'var(--accent-indigo)' }}>
+                <CreditCard size={18} />
+              </div>
             </div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, marginTop: '0.4rem', fontFamily: 'monospace', color: 'var(--accent-rose)' }}>
-              {(summary?.pending_refunds || 0).toLocaleString()}
+            <div className="exec-kpi-value">
+              {isInitialLoad ? renderSkeletonValue('80px') : (summary?.total_bookings || 0).toLocaleString()}
+              {!isInitialLoad && <span className="exec-kpi-unit">Orders</span>}
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-              Awaiting finance authorization
-            </div>
-          </div>
-
-          {/* Processed Refunds */}
-          <div className="card" style={{ padding: '1.25rem', position: 'relative', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--accent-emerald)' }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Processed Refunds</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--accent-emerald)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700 }}>FINALIZED</span>
-            </div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, marginTop: '0.4rem', fontFamily: 'monospace', color: 'var(--accent-emerald)' }}>
-              {(summary?.processed_refunds || 0).toLocaleString()}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-              Disbursed in selected period
+            <div className="exec-kpi-footer">
+              <span>Created in selected period</span>
+              {onNavigateTab && <ArrowUpRight size={15} className="exec-kpi-arrow" />}
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* VISUAL EXECUTIVE SUMMARY */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '1.25rem',
-          marginBottom: '2rem',
-        }}
-      >
-        <div className="card" style={{ padding: '1.35rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <div style={{ padding: '0.45rem', background: 'rgba(6, 182, 212, 0.12)', borderRadius: 'var(--radius-sm)', color: 'var(--accent-cyan)' }}>
-                <TrendingUp size={18} />
+      {/* SECTION 2: Fleet & Delivery Pipeline (4 Balanced Cards) */}
+      <section className="exec-section">
+        <div className="exec-section-header">
+          <h2 className="exec-section-title">
+            <span className="exec-section-dot" style={{ background: 'var(--accent-emerald)' }} />
+            Fleet & Delivery Pipeline
+          </h2>
+          <span className="exec-section-meta">Live physical inventory & dispatch readiness</span>
+        </div>
+
+        <div className="exec-kpi-grid">
+          {/* Available Fleet Stock */}
+          <div
+            className={`exec-kpi-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('vehicles')}
+          >
+            <div className="exec-kpi-top">
+              <span className="exec-kpi-label">Available Fleet Stock</span>
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(16, 185, 129, 0.12)', color: 'var(--accent-emerald)' }}>
+                <CarFront size={18} />
               </div>
-              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>Financial KPI Distribution</span>
             </div>
-            <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Period Total</span>
+            <div className="exec-kpi-value" style={{ color: 'var(--accent-emerald)' }}>
+              {isInitialLoad ? renderSkeletonValue('90px') : (summary?.vehicles_available || 0).toLocaleString()}
+              {!isInitialLoad && <span className="exec-kpi-unit">Units</span>}
+            </div>
+            <div className="exec-kpi-footer">
+              <span>Immediate delivery available</span>
+              {onNavigateTab && <ArrowUpRight size={15} className="exec-kpi-arrow" />}
+            </div>
           </div>
-          <div style={{ display: 'grid', gap: '1rem' }}>
+
+          {/* Reserved Inventory */}
+          <div
+            className={`exec-kpi-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('vehicles')}
+          >
+            <div className="exec-kpi-top">
+              <span className="exec-kpi-label">Reserved Inventory</span>
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(245, 158, 11, 0.12)', color: 'var(--accent-amber)' }}>
+                <Clock size={18} />
+              </div>
+            </div>
+            <div className="exec-kpi-value" style={{ color: 'var(--accent-amber)' }}>
+              {isInitialLoad ? renderSkeletonValue('90px') : (summary?.vehicles_reserved || 0).toLocaleString()}
+              {!isInitialLoad && <span className="exec-kpi-unit">Units</span>}
+            </div>
+            <div className="exec-kpi-footer">
+              <span>Locked for verified bookings</span>
+              {onNavigateTab && <ArrowUpRight size={15} className="exec-kpi-arrow" />}
+            </div>
+          </div>
+
+          {/* Pending Allotments */}
+          <div
+            className={`exec-kpi-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('allotments')}
+          >
+            <div className="exec-kpi-top">
+              <span className="exec-kpi-label">Pending Allotments</span>
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(168, 85, 247, 0.12)', color: 'var(--accent-purple)' }}>
+                <Layers size={18} />
+              </div>
+            </div>
+            <div className="exec-kpi-value" style={{ color: 'var(--accent-purple)' }}>
+              {isInitialLoad ? renderSkeletonValue('70px') : (summary?.pending_allotment_requests || 0).toLocaleString()}
+              {!isInitialLoad && <span className="exec-kpi-unit">Requests</span>}
+            </div>
+            <div className="exec-kpi-footer">
+              <span>Awaiting allotment approval</span>
+              {onNavigateTab && <ArrowUpRight size={15} className="exec-kpi-arrow" />}
+            </div>
+          </div>
+
+          {/* Ready for Delivery */}
+          <div
+            className={`exec-kpi-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('deliveries')}
+          >
+            <div className="exec-kpi-top">
+              <span className="exec-kpi-label">Ready for Delivery</span>
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(0, 210, 211, 0.12)', color: 'var(--accent-cyan)' }}>
+                <CheckCircle2 size={18} />
+              </div>
+            </div>
+            <div className="exec-kpi-value" style={{ color: 'var(--accent-cyan)' }}>
+              {isInitialLoad ? renderSkeletonValue('90px') : (summary?.vehicles_ready_for_delivery || 0).toLocaleString()}
+              {!isInitialLoad && <span className="exec-kpi-unit">Units</span>}
+            </div>
+            <div className="exec-kpi-footer">
+              <span>PDI completed & gate pass ready</span>
+              {onNavigateTab && <ArrowUpRight size={15} className="exec-kpi-arrow" />}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3: Settlements & Credit Watch (4 Balanced Compact Cards) */}
+      <section className="exec-section">
+        <div className="exec-section-header">
+          <h2 className="exec-section-title">
+            <span className="exec-section-dot" style={{ background: 'var(--accent-amber)' }} />
+            Settlements & Credit Watch
+          </h2>
+          <span className="exec-section-meta">Customer credits, overpayments & refund queue</span>
+        </div>
+
+        <div className="exec-kpi-grid">
+          <div
+            className={`exec-compact-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('settlement')}
+          >
+            <div className="exec-compact-top">
+              <span className="exec-kpi-label">Customer Credit</span>
+              <span className="exec-compact-badge" style={{ background: 'rgba(168, 85, 247, 0.12)', color: 'var(--accent-purple)' }}>
+                CREDIT
+              </span>
+            </div>
+            <div className="exec-compact-value" style={{ color: 'var(--accent-purple)' }}>
+              {isInitialLoad ? renderSkeletonValue('120px') : formatETB(summary?.customer_credit_balance)}
+            </div>
+            <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>Unallocated client credits</span>
+          </div>
+
+          <div
+            className={`exec-compact-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('settlement')}
+          >
+            <div className="exec-compact-top">
+              <span className="exec-kpi-label">Excess Overpayments</span>
+              <span className="exec-compact-badge" style={{ background: 'rgba(245, 158, 11, 0.12)', color: 'var(--accent-amber)' }}>
+                OVERPAID
+              </span>
+            </div>
+            <div className="exec-compact-value" style={{ color: 'var(--accent-amber)' }}>
+              {isInitialLoad ? renderSkeletonValue('120px') : formatETB(summary?.excess_payments)}
+            </div>
+            <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>Awaiting credit/refund routing</span>
+          </div>
+
+          <div
+            className={`exec-compact-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('settlement')}
+          >
+            <div className="exec-compact-top">
+              <span className="exec-kpi-label">Pending Refunds</span>
+              <span className="exec-compact-badge" style={{ background: 'rgba(244, 63, 94, 0.12)', color: 'var(--accent-rose)' }}>
+                QUEUE
+              </span>
+            </div>
+            <div className="exec-compact-value" style={{ color: 'var(--accent-rose)' }}>
+              {isInitialLoad ? renderSkeletonValue('60px') : (summary?.pending_refunds || 0).toLocaleString()}
+            </div>
+            <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>Awaiting finance authorization</span>
+          </div>
+
+          <div
+            className={`exec-compact-card ${onNavigateTab ? 'clickable' : ''}`}
+            onClick={() => onNavigateTab?.('settlement')}
+          >
+            <div className="exec-compact-top">
+              <span className="exec-kpi-label">Processed Refunds</span>
+              <span className="exec-compact-badge" style={{ background: 'rgba(16, 185, 129, 0.12)', color: 'var(--accent-emerald)' }}>
+                FINALIZED
+              </span>
+            </div>
+            <div className="exec-compact-value" style={{ color: 'var(--accent-emerald)' }}>
+              {isInitialLoad ? renderSkeletonValue('60px') : (summary?.processed_refunds || 0).toLocaleString()}
+            </div>
+            <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>Disbursed in selected period</span>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 4: Visual Analytics */}
+      <section className="exec-charts-grid">
+        <div className="exec-panel">
+          <div className="exec-panel-header">
+            <div className="exec-panel-title-wrap">
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(0, 210, 211, 0.12)', color: 'var(--accent-cyan)', width: '30px', height: '30px' }}>
+                <BarChart3 size={16} />
+              </div>
+              <h3 className="exec-panel-title">Financial Distribution</h3>
+            </div>
+            <span className="exec-panel-tag">ETB</span>
+          </div>
+          <div className="exec-bars-list">
             {moneyChartRows.map((row) => (
               <DashboardBar key={row.label} label={row.label} value={row.value} max={moneyChartMax} color={row.color} amount />
             ))}
           </div>
         </div>
 
-        <div className="card" style={{ padding: '1.35rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <div style={{ padding: '0.45rem', background: 'rgba(16, 185, 129, 0.12)', borderRadius: 'var(--radius-sm)', color: 'var(--accent-emerald)' }}>
-                <CarFront size={18} />
+        <div className="exec-panel">
+          <div className="exec-panel-header">
+            <div className="exec-panel-title-wrap">
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(16, 185, 129, 0.12)', color: 'var(--accent-emerald)', width: '30px', height: '30px' }}>
+                <CarFront size={16} />
               </div>
-              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>Fleet & Inventory Capacity</span>
+              <h3 className="exec-panel-title">Fleet Capacity Breakdown</h3>
             </div>
-            <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Unit Count</span>
+            <span className="exec-panel-tag">{totalFleetUnits.toLocaleString()} Units</span>
           </div>
-          <div style={{ display: 'grid', gap: '1rem' }}>
+          <div className="exec-bars-list">
             {fleetChartRows.map((row) => (
               <DashboardBar key={row.label} label={row.label} value={row.value} max={fleetChartMax} color={row.color} />
             ))}
           </div>
         </div>
 
-        <div className="card" style={{ padding: '1.35rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <div style={{ padding: '0.45rem', background: 'rgba(168, 85, 247, 0.12)', borderRadius: 'var(--radius-sm)', color: 'var(--accent-purple)' }}>
-                <Users size={18} />
+        <div className="exec-panel">
+          <div className="exec-panel-header">
+            <div className="exec-panel-title-wrap">
+              <div className="exec-kpi-icon-box" style={{ background: 'rgba(168, 85, 247, 0.12)', color: 'var(--accent-purple)', width: '30px', height: '30px' }}>
+                <Users size={16} />
               </div>
-              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>Sales Performance by Rep</span>
+              <h3 className="exec-panel-title">Top Sales by Rep</h3>
             </div>
-            <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Revenue (ETB)</span>
+            <span className="exec-panel-tag">Top {Math.min(crossTab.length, 6)}</span>
           </div>
           {crossTab.length === 0 ? (
-            <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-              No salesperson revenue in this period.
+            <div className="exec-empty-state" style={{ flex: 1, justifyContent: 'center' }}>
+              <Users size={24} style={{ opacity: 0.4 }} />
+              <span>No salesperson revenue in this period.</span>
             </div>
           ) : (
-            <div style={{ display: 'grid', gap: '1rem' }}>
+            <div className="exec-bars-list">
               {crossTab.slice(0, 6).map((row, index) => (
                 <DashboardBar
                   key={`${row.salesperson_name}-${row.item_name}-${index}`}
-                  label={`${row.salesperson_name} (${row.model || 'Standard'})`}
+                  label={`${row.salesperson_name} · ${row.model || 'Standard'}`}
                   value={Number(row.total_sales || 0)}
                   max={matrixChartMax}
-                  color={['var(--accent-cyan)', 'var(--accent-emerald)', 'var(--accent-amber)', 'var(--accent-purple)', '#38bdf8', 'var(--accent-rose)'][index % 6]}
+                  color={['var(--accent-cyan)', 'var(--accent-emerald)', 'var(--accent-amber)', 'var(--accent-purple)', 'var(--accent-blue)', 'var(--accent-rose)'][index % 6]}
                   amount
                 />
               ))}
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* SECTION 3: Sales Performance Cross-Tab Matrix */}
-      <div className="card" style={{ overflow: 'hidden' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '1.25rem 1.5rem',
-            borderBottom: '1px solid var(--border-color)',
-            background: 'rgba(15, 23, 42, 0.4)',
-            flexWrap: 'wrap',
-            gap: '1rem',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{ padding: '0.5rem', background: 'rgba(6, 182, 212, 0.12)', borderRadius: 'var(--radius-sm)', color: 'var(--accent-cyan)' }}>
-              <Users size={18} />
+      {/* SECTION 5: Sales Performance Matrix */}
+      <section className="exec-table-card">
+        <div className="exec-table-header">
+          <div className="exec-panel-title-wrap">
+            <div className="exec-kpi-icon-box" style={{ background: 'rgba(0, 210, 211, 0.12)', color: 'var(--accent-cyan)', width: '34px', height: '34px' }}>
+              <Users size={17} />
             </div>
             <div>
-              <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                Sales Performance Matrix: Product × Salesperson
-              </div>
+              <h3 className="exec-panel-title" style={{ fontSize: '1rem' }}>
+                Sales Performance Matrix
+              </h3>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                Live cross-dimensional sales distribution by vehicle model and account representative
+                Product × Salesperson breakdown ({filteredCrossTab.length} {filteredCrossTab.length === 1 ? 'entry' : 'entries'})
               </div>
             </div>
           </div>
 
-          <button
-            onClick={exportCrossTabCSV}
-            disabled={!crossTab.length}
-            className="btn btn-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem' }}
-          >
-            <Download size={14} /> Export Matrix CSV
-          </button>
+          <div className="exec-table-actions">
+            <div className="exec-search-wrap">
+              <Search size={14} className="exec-search-icon" />
+              <input
+                type="text"
+                value={matrixQuery}
+                onChange={(e) => setMatrixQuery(e.target.value)}
+                placeholder="Filter rep, model, or item..."
+                className="exec-search-input"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={exportCrossTabCSV}
+              disabled={!filteredCrossTab.length}
+              className="btn btn-secondary"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.78rem', padding: '0.44rem 0.85rem' }}
+            >
+              <Download size={14} />
+              <span>Export CSV</span>
+            </button>
+          </div>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
-          <table className="table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+          <table className="exec-table">
             <thead>
-              <tr style={{ background: 'var(--bg-table-header)', borderBottom: '1px solid var(--border-color)' }}>
-                <th style={{ padding: '0.9rem 1.25rem', fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>SALESPERSON</th>
-                <th style={{ padding: '0.9rem 1.25rem', fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>MODEL</th>
-                <th style={{ padding: '0.9rem 1.25rem', fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>PRODUCT ITEM</th>
-                <th style={{ padding: '0.9rem 1.25rem', fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>INVOICES</th>
-                <th style={{ padding: '0.9rem 1.25rem', fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>UNITS SOLD</th>
-                <th style={{ padding: '0.9rem 1.25rem', fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>TOTAL SALES REVENUE</th>
+              <tr>
+                <th>Salesperson</th>
+                <th>Model</th>
+                <th>Product Item</th>
+                <th style={{ textAlign: 'right' }}>Invoices</th>
+                <th style={{ textAlign: 'right' }}>Units Sold</th>
+                <th style={{ textAlign: 'right' }}>Total Revenue</th>
               </tr>
             </thead>
             <tbody>
-              {crossTab.length === 0 ? (
+              {filteredCrossTab.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                    No product × salesperson sales recorded for this date period ({startDate} to {endDate}).
+                  <td colSpan={6} style={{ borderBottom: 'none' }}>
+                    <div className="exec-empty-state">
+                      <BarChart3 size={28} style={{ opacity: 0.35 }} />
+                      <div>
+                        {matrixQuery
+                          ? `No sales records matching "${matrixQuery}".`
+                          : `No product × salesperson sales recorded for ${formatPeriodLabel(startDate, endDate)}.`}
+                      </div>
+                    </div>
                   </td>
                 </tr>
               ) : (
-                crossTab.map((row, i) => (
-                  <tr key={i} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td style={{ padding: '0.9rem 1.25rem', fontWeight: 600, color: 'var(--text-primary)' }}>{row.salesperson_name}</td>
-                    <td style={{ padding: '0.9rem 1.25rem', color: 'var(--accent-cyan)', fontWeight: 700 }}>{row.model || 'Standard'}</td>
-                    <td style={{ padding: '0.9rem 1.25rem', color: 'var(--text-secondary)' }}>{row.item_name}</td>
-                    <td style={{ padding: '0.9rem 1.25rem', textAlign: 'right', fontFamily: 'monospace' }}>{row.invoice_count}</td>
-                    <td style={{ padding: '0.9rem 1.25rem', textAlign: 'right', fontWeight: 700, fontFamily: 'monospace' }}>{row.units_sold}</td>
-                    <td style={{ padding: '0.9rem 1.25rem', textAlign: 'right', fontWeight: 800, color: 'var(--accent-emerald)', fontFamily: 'monospace' }}>
+                filteredCrossTab.map((row, i) => (
+                  <tr key={`${row.salesperson_id}-${row.item_id}-${i}`}>
+                    <td>
+                      <div className="exec-rep-cell">
+                        <span className="exec-rep-avatar">{getInitials(row.salesperson_name)}</span>
+                        <span>{row.salesperson_name}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="exec-model-pill">{row.model || 'Standard'}</span>
+                    </td>
+                    <td style={{ color: 'var(--text-secondary)' }}>{row.item_name}</td>
+                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.invoice_count}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{row.units_sold}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: 'var(--accent-emerald)', fontVariantNumeric: 'tabular-nums' }}>
                       {formatETB(row.total_sales)}
                     </td>
                   </tr>
                 ))
               )}
             </tbody>
+            {filteredCrossTab.length > 0 && (
+              <tfoot>
+                <tr>
+                  <td colSpan={3} style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Filtered Totals
+                  </td>
+                  <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                    {matrixTotals.invoices.toLocaleString()}
+                  </td>
+                  <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                    {matrixTotals.units.toLocaleString()}
+                  </td>
+                  <td style={{ textAlign: 'right', color: 'var(--accent-emerald)', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatETB(matrixTotals.sales)}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

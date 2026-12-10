@@ -14,6 +14,7 @@ import {
   History,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import { formatApiError } from '../../utils/error';
 import { EntityAttachmentsModal } from '../../components/EntityAttachmentsModal';
 
@@ -52,6 +53,7 @@ const successBannerStyle: React.CSSProperties = {
 };
 
 export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, onUpdated }) => {
+  const { hasPermission } = useAuth();
   const [tab, setTab] = useState<DetailTab>('overview');
   const [order, setOrder] = useState<any>(null);
   const [availability, setAvailability] = useState<any>(null);
@@ -101,11 +103,19 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
       const [ord, avail, serials, vHist, userList, itemRes, bomList] = await Promise.all([
         api.getProductionOrder(orderId),
         api.getOrderAvailability(orderId),
-        api.getCkdSkdSerials({ serialType: 'VIN' }),
+        hasPermission('INVENTORY_VIEW')
+          ? api.getCkdSkdSerials({ serialType: 'VIN' }).catch(() => [])
+          : Promise.resolve([]),
         api.getOrderVinHistory(orderId).catch(() => []),
-        api.getUsers().catch(() => []),
-        api.getItems({ limit: 500 }).catch(() => ({ items: [] })),
-        api.getProductionBoms({ status: 'APPROVED' }).catch(() => []),
+        hasPermission('USERS_VIEW')
+          ? api.getUsers().catch(() => [])
+          : Promise.resolve([]),
+        hasPermission('PRODUCTS_VIEW')
+          ? api.getItems({ limit: 500 }).catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
+        hasPermission('BOM_VIEW')
+          ? api.getProductionBoms({ status: 'APPROVED' }).catch(() => [])
+          : Promise.resolve([]),
       ]);
       setOrder(ord);
       setAvailability(avail);
@@ -173,7 +183,14 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
       .split(/[\n,]+/)
       .map((s) => s.trim())
       .filter(Boolean);
-    const pendingUnits = (order.units || []).filter((u: any) => !u.vinNumber);
+    const pendingUnits = [...(order.units || [])]
+      .filter((u: any) => !u.vinNumber)
+      .sort((a: any, b: any) =>
+        String(a.unitCode || '').localeCompare(String(b.unitCode || ''), undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        }),
+      );
     if (vins.length === 0 || pendingUnits.length === 0) {
       setErr('Provide at least one VIN and ensure there are unassigned production units.');
       return;
@@ -704,7 +721,14 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                     </tr>
                   </thead>
                   <tbody>
-                    {(order.units || []).map((u: any) => {
+                    {[...(order.units || [])]
+                      .sort((a: any, b: any) =>
+                        String(a.unitCode || '').localeCompare(String(b.unitCode || ''), undefined, {
+                          numeric: true,
+                          sensitivity: 'base',
+                        }),
+                      )
+                      .map((u: any) => {
                       const edit = vinEdits[u.productionUnitId] || { vinNumber: u.vinNumber || '', serialId: '' };
                       return (
                         <tr key={u.productionUnitId}>

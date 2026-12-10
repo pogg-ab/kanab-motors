@@ -20,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, ProductItem } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import { formatApiError } from '../../utils/error';
 import { EntityAttachmentsModal } from '../../components/EntityAttachmentsModal';
 import { ProductionOrderDetailModal } from './ProductionOrderDetailModal';
@@ -53,6 +54,7 @@ const successBannerStyle: React.CSSProperties = {
 };
 
 export const ProductionManagementPage: React.FC = () => {
+  const { hasPermission } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -107,6 +109,8 @@ export const ProductionManagementPage: React.FC = () => {
   const [planRevisionsModal, setPlanRevisionsModal] = useState<any>(null);
   const [planAvailModal, setPlanAvailModal] = useState<any>(null);
   const [planAttachmentTarget, setPlanAttachmentTarget] = useState<{ id: string; number: string } | null>(null);
+  const [cancelPlanTarget, setCancelPlanTarget] = useState<any>(null);
+  const [cancelPlanReason, setCancelPlanReason] = useState('');
 
   // BOM Create/Edit/View/Compare
   const [showBomModal, setShowBomModal] = useState(false);
@@ -135,6 +139,8 @@ export const ProductionManagementPage: React.FC = () => {
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [compareIds, setCompareIds] = useState({ bomIdA: '', bomIdB: '' });
   const [compareResult, setCompareResult] = useState<any>(null);
+  const [newBomVersionTarget, setNewBomVersionTarget] = useState<any>(null);
+  const [newBomVersion, setNewBomVersion] = useState('');
 
   // Create Direct Order Modal
   const [showOrderModal, setShowOrderModal] = useState(false);
@@ -169,31 +175,50 @@ export const ProductionManagementPage: React.FC = () => {
     setLoading(true);
     setErr(null);
     try {
-      const [dash, pl, cal, bm, ord, tpl, prods, whs] = await Promise.all([
-        api.getProductionDashboard(),
-        api.getProductionPlans(),
-        api.getProductionPlanCalendar(),
-        api.getProductionBoms(),
-        api.getProductionOrders({
-          status: orderFilters.status,
-          itemId: orderFilters.itemId || undefined,
-          planId: orderFilters.planId || undefined,
-          warehouseId: orderFilters.warehouseId ? Number(orderFilters.warehouseId) : undefined,
-          startDate: orderFilters.startDate || undefined,
-          endDate: orderFilters.endDate || undefined,
-        }),
-        api.getOperationTemplates(),
-        api.getItems({ limit: 500 }),
-        api.getCkdSkdWarehouses(),
+      const results = await Promise.allSettled([
+        hasPermission('PRODUCTION_VIEW') ? api.getProductionDashboard() : Promise.resolve(null),
+        hasPermission('PRODUCTION_PLANS_VIEW') ? api.getProductionPlans() : Promise.resolve([]),
+        hasPermission('PRODUCTION_PLANS_VIEW') ? api.getProductionPlanCalendar() : Promise.resolve([]),
+        hasPermission('BOM_VIEW') ? api.getProductionBoms() : Promise.resolve([]),
+        hasPermission('PRODUCTION_ORDERS_VIEW')
+          ? api.getProductionOrders({
+              status: orderFilters.status,
+              itemId: orderFilters.itemId || undefined,
+              planId: orderFilters.planId || undefined,
+              warehouseId: orderFilters.warehouseId ? Number(orderFilters.warehouseId) : undefined,
+              startDate: orderFilters.startDate || undefined,
+              endDate: orderFilters.endDate || undefined,
+            })
+          : Promise.resolve([]),
+        hasPermission('JOB_CARDS_VIEW') ? api.getOperationTemplates() : Promise.resolve([]),
+        hasPermission('PRODUCTS_VIEW') ? api.getItems({ limit: 500 }) : Promise.resolve({ items: [] }),
+        hasPermission('WAREHOUSES_MANAGE') ? api.getCkdSkdWarehouses() : Promise.resolve([]),
       ]);
-      setDashboard(dash);
-      setPlans(pl);
-      setCalendarLines(cal);
-      setBoms(bm);
-      setOrders(ord);
-      setTemplates(tpl);
-      setProducts((prods as any)?.items || []);
-      setWarehouses(whs);
+
+      const failures: string[] = [];
+      const applyResult = <T,>(
+        result: PromiseSettledResult<T>,
+        label: string,
+        setter: (value: T) => void,
+      ) => {
+        if (result.status === 'fulfilled') {
+          setter(result.value);
+        } else {
+          failures.push(`${label}: ${formatApiError(result.reason)}`);
+        }
+      };
+
+      // Keep each section usable when this user lacks access to an unrelated section.
+      applyResult(results[0], 'Dashboard', setDashboard);
+      applyResult(results[1], 'Production plans', setPlans);
+      applyResult(results[2], 'Plan calendar', setCalendarLines);
+      applyResult(results[3], 'BOMs', setBoms);
+      applyResult(results[4], 'Production orders', setOrders);
+      applyResult(results[5], 'Operation templates', setTemplates);
+      applyResult(results[6], 'Products', (value) => setProducts((value as any)?.items || []));
+      applyResult(results[7], 'Warehouses', setWarehouses);
+
+      setErr(failures.length ? `Some sections could not load. ${failures.join(' | ')}` : null);
     } catch (e) {
       setErr(formatApiError(e));
     } finally {
@@ -226,6 +251,26 @@ export const ProductionManagementPage: React.FC = () => {
     } catch (e) {
       setErr(formatApiError(e));
     }
+  };
+
+  const submitPlanCancellation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const reason = cancelPlanReason.trim();
+    if (!cancelPlanTarget || !reason) return;
+    const target = cancelPlanTarget;
+    setCancelPlanTarget(null);
+    setCancelPlanReason('');
+    await runAction(() => api.cancelProductionPlan(target.planId, reason), 'Plan cancelled.');
+  };
+
+  const submitNewBomVersion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const version = newBomVersion.trim();
+    if (!newBomVersionTarget || !version) return;
+    const target = newBomVersionTarget;
+    setNewBomVersionTarget(null);
+    setNewBomVersion('');
+    await runAction(() => api.createNewBomVersion(target.bomId, version), `Cloned to v${version} (DRAFT).`);
   };
 
   const openNewPlanModal = () => {
@@ -687,8 +732,8 @@ export const ProductionManagementPage: React.FC = () => {
                         <button
                           className="btn btn-rose btn-sm"
                           onClick={() => {
-                            const r = window.prompt('Cancellation reason:');
-                            if (r) runAction(() => api.cancelProductionPlan(p.planId, r), 'Plan cancelled.');
+                            setCancelPlanReason('');
+                            setCancelPlanTarget(p);
                           }}
                         >
                           Cancel
@@ -821,8 +866,9 @@ export const ProductionManagementPage: React.FC = () => {
                         <button
                           className="btn btn-secondary btn-sm"
                           onClick={() => {
-                            const v = window.prompt('New version number (e.g. 2.0):', `${parseFloat(b.version || '1.0') + 1}.0`);
-                            if (v) runAction(() => api.createNewBomVersion(b.bomId, v), `Cloned to v${v} (DRAFT).`);
+                            const nextVersion = `${parseFloat(b.version || '1.0') + 1}.0`;
+                            setNewBomVersion(nextVersion);
+                            setNewBomVersionTarget(b);
                           }}
                         >
                           <Copy size={13} /> New Version
@@ -1566,6 +1612,81 @@ export const ProductionManagementPage: React.FC = () => {
               <div className="modal-footer">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowTplModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-cyan">Save Template</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CANCEL PRODUCTION PLAN */}
+      {cancelPlanTarget && (
+        <div className="modal-backdrop" style={{ zIndex: 1100 }}>
+          <div className="modal-content" style={{ maxWidth: '520px', width: '95%' }}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>Cancel Production Plan</h3>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem', marginTop: '0.2rem' }}>
+                  {cancelPlanTarget.planNumber} — {cancelPlanTarget.planName}
+                </div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCancelPlanTarget(null)} aria-label="Close">
+                <X size={15} />
+              </button>
+            </div>
+            <form onSubmit={submitPlanCancellation}>
+              <div className="modal-body">
+                <label className="form-label" htmlFor="plan-cancellation-reason">Cancellation Reason (required)</label>
+                <textarea
+                  id="plan-cancellation-reason"
+                  className="input"
+                  rows={3}
+                  required
+                  autoFocus
+                  placeholder="Explain why this production plan is being cancelled"
+                  value={cancelPlanReason}
+                  onChange={(e) => setCancelPlanReason(e.target.value)}
+                />
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setCancelPlanTarget(null)}>Keep Plan</button>
+                <button type="submit" className="btn btn-rose" disabled={!cancelPlanReason.trim()}>Cancel Plan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CREATE BOM VERSION */}
+      {newBomVersionTarget && (
+        <div className="modal-backdrop" style={{ zIndex: 1100 }}>
+          <div className="modal-content" style={{ maxWidth: '480px', width: '95%' }}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>Create New BOM Version</h3>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem', marginTop: '0.2rem' }}>
+                  Clone {newBomVersionTarget.bomCode} (v{newBomVersionTarget.version}) as a draft version.
+                </div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNewBomVersionTarget(null)} aria-label="Close">
+                <X size={15} />
+              </button>
+            </div>
+            <form onSubmit={submitNewBomVersion}>
+              <div className="modal-body">
+                <label className="form-label" htmlFor="new-bom-version">New Version Number</label>
+                <input
+                  id="new-bom-version"
+                  className="input"
+                  required
+                  autoFocus
+                  value={newBomVersion}
+                  onChange={(e) => setNewBomVersion(e.target.value)}
+                  placeholder="e.g. 2.0"
+                />
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setNewBomVersionTarget(null)}>Cancel</button>
+                <button type="submit" className="btn btn-cyan" disabled={!newBomVersion.trim()}>Create Version</button>
               </div>
             </form>
           </div>
