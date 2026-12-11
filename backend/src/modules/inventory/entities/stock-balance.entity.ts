@@ -31,6 +31,9 @@ export class StockBalance {
   @Column({ name: 'quantity_reserved', type: 'numeric', precision: 12, scale: 2, default: 0 })
   quantityReserved: number;
 
+  @Column({ name: 'quantity_on_hold', type: 'numeric', precision: 12, scale: 2, default: 0 })
+  quantityOnHold: number;
+
   @Column({
     name: 'quantity_available',
     type: 'numeric',

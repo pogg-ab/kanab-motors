@@ -16,6 +16,7 @@ import { StockBalance } from '../../inventory/entities/stock-balance.entity';
 import { WarehouseClassification } from '../../lookups/entities/warehouse.entity';
 import { CkdSkdSerial, SerialStatus } from '../../ckd-skd/entities/ckd-skd-serial.entity';
 import { CkdSkdService } from '../../ckd-skd/ckd-skd.service';
+import { InventoryService } from '../../inventory/inventory.service';
 import { AuditService } from '../../audit/audit.service';
 
 export interface ComponentAvailabilityRow {
@@ -59,6 +60,7 @@ export class MaterialAvailabilityService {
     @InjectRepository(StockBalance) private readonly stockBalanceRepo: Repository<StockBalance>,
     @InjectRepository(CkdSkdSerial) private readonly serialRepo: Repository<CkdSkdSerial>,
     private readonly ckdSkdService: CkdSkdService,
+    private readonly inventoryService: InventoryService,
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
   ) {}
@@ -101,16 +103,17 @@ export class MaterialAvailabilityService {
       let bondedOrUnclearedQty = 0;
       let wrongWarehouseQty = 0;
       let reservedElsewhereQty = 0;
+      let qualityHoldQty = 0;
 
       const sourceWarehouses = balances.map((sb) => {
         const cls = sb.warehouse?.warehouseClassification || WarehouseClassification.STANDARD;
         const onHand = Number(sb.quantityOnHand || 0);
         const reserved = Number(sb.quantityReserved || 0);
-        const available = Number(sb.quantityAvailable || 0);
+        const onHold = Number(sb.quantityOnHold || 0);
+        const available = Math.max(0, Number(sb.quantityAvailable || 0) - onHold);
         const isEligibleCls =
           cls === WarehouseClassification.PRODUCTION ||
-          cls === WarehouseClassification.SATELLITE_STORE ||
-          cls === WarehouseClassification.CUSTOMS_RELEASED;
+          cls === WarehouseClassification.SATELLITE_STORE;
         const matchesOrderWarehouse = Number(sb.warehouseId) === Number(order.warehouseId);
 
         const eligible = isEligibleCls && matchesOrderWarehouse ? available : 0;
@@ -124,6 +127,9 @@ export class MaterialAvailabilityService {
         if (reserved > 0) {
           reservedElsewhereQty += reserved;
         }
+        if (onHold > 0 && matchesOrderWarehouse) {
+          qualityHoldQty += onHold;
+        }
 
         return {
           warehouseId: sb.warehouseId,
@@ -131,21 +137,27 @@ export class MaterialAvailabilityService {
           classification: cls,
           onHand,
           reserved,
+          onHold,
           available,
           eligible,
         };
       });
 
-      // Serialized component check
+      // Serialized component check (scoped to eligible warehouse or unassigned warehouse)
       let availableSerialCount: number | undefined;
       if (mat.isSerialized) {
-        const serials = await this.serialRepo.find({
-          where: {
-            itemId: mat.componentItemId,
-            serialStatus: SerialStatus.AVAILABLE,
-          },
-        });
-        availableSerialCount = serials.length;
+        const serialRows = await this.dataSource.query(
+          `
+          SELECT serial_id
+          FROM ckd_skd_serial
+          WHERE item_id = $1
+            AND serial_status = 'AVAILABLE'
+            AND (warehouse_id = $2 OR warehouse_id IS NULL)
+          `,
+          [mat.componentItemId, order.warehouseId],
+        );
+        availableSerialCount = serialRows.length;
+        eligibleAvailable = Math.min(eligibleAvailable, availableSerialCount);
       }
 
       const required = Number(mat.totalRequirement);
@@ -155,10 +167,15 @@ export class MaterialAvailabilityService {
       const shortageReasons: string[] = [];
       if (shortage > 0) {
         const pendingClearance = outstandingClearances.some(
-          (c) => String(c.itemId) === String(mat.componentItemId) && c.eligibleToTransferToProduction > 0,
+          (c) =>
+            String(c.itemId) === String(mat.componentItemId) &&
+            (c.outstandingClearanceQuantity > 0 || c.eligibleToTransferToProduction > 0),
         );
         if (bondedOrUnclearedQty > 0 || pendingClearance) {
           shortageReasons.push('CUSTOMS_PENDING');
+        }
+        if (qualityHoldQty > 0) {
+          shortageReasons.push('QUALITY_HOLD');
         }
         if (wrongWarehouseQty > 0) {
           shortageReasons.push('WRONG_WAREHOUSE');
@@ -260,8 +277,7 @@ export class MaterialAvailabilityService {
         const cls = sb.warehouse?.warehouseClassification || WarehouseClassification.STANDARD;
         const ok =
           cls === WarehouseClassification.PRODUCTION ||
-          cls === WarehouseClassification.SATELLITE_STORE ||
-          cls === WarehouseClassification.CUSTOMS_RELEASED;
+          cls === WarehouseClassification.SATELLITE_STORE;
         return s + (ok ? Number(sb.quantityAvailable || 0) : 0);
       }, 0);
       const reqRounded = Number(d.requiredQuantity.toFixed(4));
@@ -344,27 +360,32 @@ export class MaterialAvailabilityService {
         );
         if (remainingToReserve <= 0) continue;
 
-        // Lock stock_balance row for the order's warehouse
-        const lockedRows = await manager.query(
-          `
-          SELECT sb.warehouse_id, sb.item_id, sb.quantity_on_hand, sb.quantity_reserved,
-                 (sb.quantity_on_hand - sb.quantity_reserved) AS quantity_available,
-                 w.warehouse_classification
-          FROM stock_balance sb
-          JOIN warehouse w ON w.warehouse_id = sb.warehouse_id
-          WHERE sb.warehouse_id = $1 AND sb.item_id = $2
-          FOR UPDATE OF sb
-          `,
-          [order.warehouseId, mat.componentItemId],
+        // Lock and check stock_balance via InventoryService
+        const invCheck = await this.inventoryService.lockAndCheckComponentStock(
+          manager,
+          order.warehouseId,
+          mat.componentItemId,
         );
+        let avail = invCheck.available;
+        let lockedSerials: Array<{ serial_id: string; batch_id: string }> = [];
 
-        const sbRow = lockedRows[0];
-        const cls = sbRow?.warehouse_classification;
-        const isEligible =
-          cls === WarehouseClassification.PRODUCTION ||
-          cls === WarehouseClassification.SATELLITE_STORE ||
-          cls === WarehouseClassification.CUSTOMS_RELEASED;
-        const avail = sbRow && isEligible ? Math.max(0, Number(sbRow.quantity_available || 0)) : 0;
+        if (mat.isSerialized) {
+          const neededSerials = Math.floor(remainingToReserve);
+          lockedSerials = await manager.query(
+            `
+            SELECT serial_id, batch_id
+            FROM ckd_skd_serial
+            WHERE item_id = $1
+              AND serial_status = 'AVAILABLE'
+              AND (warehouse_id = $2 OR warehouse_id IS NULL)
+            ORDER BY serial_id ASC
+            LIMIT $3
+            FOR UPDATE
+            `,
+            [mat.componentItemId, order.warehouseId, neededSerials],
+          );
+          avail = Math.min(avail, lockedSerials.length);
+        }
 
         if (avail < remainingToReserve && !mat.isOptional && !params.allowPartial) {
           shortages.push({
@@ -375,7 +396,9 @@ export class MaterialAvailabilityService {
           continue;
         }
 
-        const qtyToReserve = Math.min(remainingToReserve, avail);
+        const qtyToReserve = mat.isSerialized
+          ? Math.min(Math.floor(remainingToReserve), avail)
+          : Math.min(remainingToReserve, avail);
         if (qtyToReserve <= 0) {
           if (!mat.isOptional) {
             shortages.push({
@@ -387,66 +410,35 @@ export class MaterialAvailabilityService {
           continue;
         }
 
-        await manager.query(
-          `
-          UPDATE stock_balance
-          SET quantity_reserved = quantity_reserved + $1, updated_at = NOW()
-          WHERE warehouse_id = $2 AND item_id = $3
-          `,
-          [qtyToReserve, order.warehouseId, mat.componentItemId],
-        );
+        await this.inventoryService.reserveComponentStock(manager, {
+          warehouseId: order.warehouseId,
+          itemId: mat.componentItemId,
+          quantity: qtyToReserve,
+          orderId,
+          userId,
+        });
 
-        // If serialized, reserve up to floor(qtyToReserve) AVAILABLE serials
         if (mat.isSerialized) {
-          const serialCount = Math.floor(qtyToReserve);
-          const serialRows = await manager.query(
-            `
-            SELECT serial_id, batch_id
-            FROM ckd_skd_serial
-            WHERE item_id = $1 AND serial_status = 'AVAILABLE'
-            ORDER BY serial_id ASC
-            LIMIT $2
-            FOR UPDATE
-            `,
-            [mat.componentItemId, serialCount],
-          );
-
-          if (serialRows.length > 0) {
-            for (const sr of serialRows) {
-              await manager.query(
-                `UPDATE ckd_skd_serial SET serial_status = 'RESERVED', updated_by = $1, updated_at = NOW() WHERE serial_id = $2`,
-                [userId, sr.serial_id],
-              );
-              const resRec = manager.create(MaterialReservation, {
-                orderId,
-                materialId: mat.materialId,
-                componentItemId: mat.componentItemId,
-                warehouseId: order.warehouseId,
-                batchId: sr.batch_id,
-                serialId: sr.serial_id,
-                reservedQuantity: 1,
-                status: MaterialReservationStatus.ACTIVE,
-                idempotencyKey,
-                reservedBy: userId,
-              });
-              createdReservations.push(await manager.save(resRec));
-            }
-            const unserializedRemainder = qtyToReserve - serialRows.length;
-            if (unserializedRemainder > 0) {
-              const remRec = manager.create(MaterialReservation, {
-                orderId,
-                materialId: mat.materialId,
-                componentItemId: mat.componentItemId,
-                warehouseId: order.warehouseId,
-                reservedQuantity: unserializedRemainder,
-                status: MaterialReservationStatus.ACTIVE,
-                idempotencyKey,
-                reservedBy: userId,
-              });
-              createdReservations.push(await manager.save(remRec));
-            }
-            continue;
+          for (const sr of lockedSerials.slice(0, qtyToReserve)) {
+            await manager.query(
+              `UPDATE ckd_skd_serial SET serial_status = 'RESERVED', warehouse_id = COALESCE(warehouse_id, $3), updated_by = $1, updated_at = NOW() WHERE serial_id = $2`,
+              [userId, sr.serial_id, order.warehouseId],
+            );
+            const resRec = manager.create(MaterialReservation, {
+              orderId,
+              materialId: mat.materialId,
+              componentItemId: mat.componentItemId,
+              warehouseId: order.warehouseId,
+              batchId: sr.batch_id,
+              serialId: sr.serial_id,
+              reservedQuantity: 1,
+              status: MaterialReservationStatus.ACTIVE,
+              idempotencyKey,
+              reservedBy: userId,
+            });
+            createdReservations.push(await manager.save(resRec));
           }
+          continue;
         }
 
         const resRec = manager.create(MaterialReservation, {
@@ -506,14 +498,13 @@ export class MaterialAvailabilityService {
       });
 
       for (const r of active) {
-        await manager.query(
-          `
-          UPDATE stock_balance
-          SET quantity_reserved = GREATEST(0, quantity_reserved - $1), updated_at = NOW()
-          WHERE warehouse_id = $2 AND item_id = $3
-          `,
-          [r.reservedQuantity, r.warehouseId, r.componentItemId],
-        );
+        await this.inventoryService.releaseComponentReservation(manager, {
+          warehouseId: r.warehouseId,
+          itemId: r.componentItemId,
+          quantity: Number(r.reservedQuantity),
+          orderId,
+          userId,
+        });
 
         if (r.serialId) {
           await manager.query(

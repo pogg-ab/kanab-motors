@@ -213,7 +213,7 @@ export class ProductionController {
   @Post('orders')
   @RequirePermissions('PRODUCTION_ORDERS_CREATE', 'WAREHOUSES_MANAGE')
   createOrder(@Body() dto: CreateProductionOrderDto, @Req() req: any) {
-    return this.orderService.createOrder(dto, this.getUserId(req));
+    return this.orderService.createOrder(dto, this.getUserId(req), req?.user);
   }
 
   @Post('orders/from-plan-line/:lineId')
@@ -279,7 +279,7 @@ export class ProductionController {
   }
 
   @Post('orders/:id/exceptions')
-  @RequirePermissions('PRODUCTION_ORDERS_APPROVE', 'WAREHOUSES_MANAGE')
+  @RequirePermissions('PRODUCTION_ORDERS_CREATE', 'WAREHOUSES_MANAGE')
   recordException(
     @Param('id', PositiveBigIntIdPipe) id: string,
     @Body()
@@ -292,6 +292,15 @@ export class ProductionController {
     @Req() req: any,
   ) {
     return this.orderService.recordException(id, body, this.getUserId(req));
+  }
+
+  @Post('exceptions/:exceptionId/approve')
+  @RequirePermissions('PRODUCTION_ORDERS_APPROVE', 'WAREHOUSES_MANAGE')
+  approveException(
+    @Param('exceptionId', PositiveBigIntIdPipe) exceptionId: string,
+    @Req() req: any,
+  ) {
+    return this.orderService.approveException(exceptionId, this.getUserId(req));
   }
 
   @Post('orders/:id/release')

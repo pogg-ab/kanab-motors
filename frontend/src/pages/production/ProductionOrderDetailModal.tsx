@@ -208,7 +208,7 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-content" style={{ maxWidth: '1220px', width: '96%', maxHeight: '92vh' }}>
+      <div className="modal-content" style={{ maxWidth: '1440px', width: '95vw', maxHeight: '92vh' }}>
         <div className="modal-header">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
@@ -527,6 +527,7 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                             {(c.sourceWarehouses || []).map((sw: any) => (
                               <div key={sw.warehouseId} style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
                                 {sw.warehouseName} ({sw.classification}): avail {sw.available} / elig {sw.eligible}
+                                {sw.onHold > 0 ? ` / hold ${sw.onHold}` : ''}
                               </div>
                             ))}
                           </td>
@@ -672,10 +673,41 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                   </button>
                 </div>
                 {(order.exceptions || []).map((ex: any) => (
-                  <div key={ex.exceptionId} style={{ fontSize: '0.82rem', padding: '0.4rem 0', borderTop: '1px solid var(--border-color)' }}>
-                    <strong>{ex.exceptionType}</strong>: {ex.reason}
-                    {ex.componentItem && ` | ${ex.componentItem.itemCode} → ${ex.substituteItem?.itemCode || 'N/A'}`} (
-                    {new Date(ex.createdAt).toLocaleString()})
+                  <div
+                    key={ex.exceptionId}
+                    style={{
+                      fontSize: '0.82rem',
+                      padding: '0.5rem 0',
+                      borderTop: '1px solid var(--border-color)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <strong>{ex.exceptionType}</strong>: {ex.reason}
+                      {ex.componentItem && ` | ${ex.componentItem.itemCode} → ${ex.substituteItem?.itemCode || 'N/A'}`} (
+                      {new Date(ex.createdAt).toLocaleString()}){' '}
+                      <span className={`badge ${ex.approvedBy ? 'badge-emerald' : 'badge-amber'}`}>
+                        {ex.approvedBy ? 'APPROVED' : 'PENDING APPROVAL'}
+                      </span>
+                    </div>
+                    {!ex.approvedBy && (
+                      <button
+                        className="btn btn-emerald btn-sm"
+                        disabled={busy}
+                        onClick={() =>
+                          runAction(
+                            () => api.approveOrderException(ex.exceptionId),
+                            `Exception #${ex.exceptionId} approved.`,
+                          )
+                        }
+                      >
+                        <CheckCircle2 size={13} /> Approve Exception
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -732,7 +764,7 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                       const edit = vinEdits[u.productionUnitId] || { vinNumber: u.vinNumber || '', serialId: '' };
                       return (
                         <tr key={u.productionUnitId}>
-                          <td><strong>{u.unitCode}</strong></td>
+                          <td style={{ whiteSpace: 'nowrap' }}><strong>{u.unitCode}</strong></td>
                           <td><span className="badge badge-cyan">{u.status}</span></td>
                           <td>{u.vinNumber || <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>}</td>
                           <td>
@@ -865,12 +897,11 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                   <thead>
                     <tr>
                       <th>Job Card #</th>
-                      <th>Seq</th>
                       <th>Operation</th>
                       <th>Unit / VIN</th>
                       <th>Assign Personnel &amp; Workstation</th>
                       <th>Status</th>
-                      <th>Execution &amp; Completion</th>
+                      <th style={{ minWidth: '220px' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -882,18 +913,31 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                       const cEdit = jcCompleteEdits[jc.jobCardId] || { comments: '', duration: '' };
                       return (
                         <tr key={jc.jobCardId}>
-                          <td><strong>{jc.jobCardNumber}</strong></td>
-                          <td>{jc.sequenceNo}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}><strong>{jc.jobCardNumber}</strong></td>
                           <td>
-                            {jc.operationCode} — {jc.operationName}
-                            {jc.isQualityCheckpoint && <span className="badge badge-amber" style={{ marginLeft: '0.35rem' }}>QC</span>}
+                            <div style={{ fontWeight: 600 }}>
+                              <span className="badge badge-indigo" style={{ marginRight: '0.4rem' }}>#{jc.sequenceNo}</span>
+                              {jc.operationCode} — {jc.operationName}
+                            </div>
+                            {jc.isQualityCheckpoint && <span className="badge badge-amber" style={{ marginTop: '0.25rem' }}>QC Checkpoint</span>}
                           </td>
-                          <td>{jc.productionUnit ? `${jc.productionUnit.unitCode} (${jc.productionUnit.vinNumber || 'No VIN'})` : 'Order-Level'}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            {jc.productionUnit ? (
+                              <div>
+                                <div style={{ fontWeight: 600 }}>{jc.productionUnit.unitCode}</div>
+                                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                                  {jc.productionUnit.vinNumber || 'No VIN'}
+                                </div>
+                              </div>
+                            ) : (
+                              'Order-Level'
+                            )}
+                          </td>
                           <td>
-                            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                               <select
                                 className="input"
-                                style={{ width: '135px' }}
+                                style={{ width: '175px' }}
                                 value={aEdit.assignedUserId}
                                 onChange={(e) =>
                                   setJcAssignEdits({
@@ -907,61 +951,56 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                                   <option key={usr.userId} value={usr.userId}>{usr.fullName || usr.username}</option>
                                 ))}
                               </select>
-                              <input
-                                className="input"
-                                placeholder="Station"
-                                style={{ width: '95px' }}
-                                value={aEdit.workstation}
-                                onChange={(e) =>
-                                  setJcAssignEdits({
-                                    ...jcAssignEdits,
-                                    [jc.jobCardId]: { ...aEdit, workstation: e.target.value },
-                                  })
-                                }
-                              />
-                              <button
-                                className="btn btn-secondary btn-sm"
-                                disabled={busy}
-                                onClick={() =>
-                                  runAction(
-                                    () =>
-                                      api.assignJobCard(jc.jobCardId, {
-                                        assignedUserId: aEdit.assignedUserId ? Number(aEdit.assignedUserId) : undefined,
-                                        workstation: aEdit.workstation || undefined,
-                                      }),
-                                    `${jc.jobCardNumber} assigned.`,
-                                  )
-                                }
-                              >
-                                Assign
-                              </button>
+                              <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                                <input
+                                  className="input"
+                                  placeholder="Station"
+                                  style={{ width: '100px' }}
+                                  value={aEdit.workstation}
+                                  onChange={(e) =>
+                                    setJcAssignEdits({
+                                      ...jcAssignEdits,
+                                      [jc.jobCardId]: { ...aEdit, workstation: e.target.value },
+                                    })
+                                  }
+                                />
+                                <button
+                                  className="btn btn-secondary btn-sm"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    runAction(
+                                      () =>
+                                        api.assignJobCard(jc.jobCardId, {
+                                          assignedUserId: aEdit.assignedUserId ? Number(aEdit.assignedUserId) : undefined,
+                                          workstation: aEdit.workstation || undefined,
+                                        }),
+                                      `${jc.jobCardNumber} assigned.`,
+                                    )
+                                  }
+                                >
+                                  Assign
+                                </button>
+                              </div>
                             </div>
                           </td>
-                          <td><span className="badge badge-cyan">{jc.status}</span></td>
+                          <td style={{ whiteSpace: 'nowrap' }}><span className="badge badge-cyan">{jc.status}</span></td>
                           <td>
-                            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                              {['PENDING', 'ASSIGNED', 'ON_HOLD'].includes(jc.status) && (
-                                <button
-                                  className="btn btn-cyan btn-sm"
-                                  disabled={busy}
-                                  onClick={() => runAction(() => api.updateJobCardStatus(jc.jobCardId, { status: 'IN_PROGRESS' }), `${jc.jobCardNumber} started.`)}
-                                >
-                                  Start
-                                </button>
-                              )}
-                              {jc.status === 'IN_PROGRESS' && (
-                                <>
-                                  <button
-                                    className="btn btn-amber btn-sm"
-                                    disabled={busy}
-                                    onClick={() => runAction(() => api.updateJobCardStatus(jc.jobCardId, { status: 'ON_HOLD' }), `${jc.jobCardNumber} put on hold.`)}
-                                  >
-                                    Hold
-                                  </button>
+                            {['PENDING', 'ASSIGNED', 'ON_HOLD'].includes(jc.status) && (
+                              <button
+                                className="btn btn-cyan btn-sm"
+                                disabled={busy}
+                                onClick={() => runAction(() => api.updateJobCardStatus(jc.jobCardId, { status: 'IN_PROGRESS' }), `${jc.jobCardNumber} started.`)}
+                              >
+                                Start
+                              </button>
+                            )}
+                            {jc.status === 'IN_PROGRESS' && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                <div style={{ display: 'flex', gap: '0.35rem' }}>
                                   <input
                                     className="input"
                                     placeholder="Comments..."
-                                    style={{ width: '115px' }}
+                                    style={{ width: '130px' }}
                                     value={cEdit.comments}
                                     onChange={(e) =>
                                       setJcCompleteEdits({
@@ -984,6 +1023,8 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                                       })
                                     }
                                   />
+                                </div>
+                                <div style={{ display: 'flex', gap: '0.35rem' }}>
                                   <button
                                     className="btn btn-emerald btn-sm"
                                     disabled={busy}
@@ -1001,15 +1042,22 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                                   >
                                     Complete
                                   </button>
-                                </>
-                              )}
-                            </div>
+                                  <button
+                                    className="btn btn-amber btn-sm"
+                                    disabled={busy}
+                                    onClick={() => runAction(() => api.updateJobCardStatus(jc.jobCardId, { status: 'ON_HOLD' }), `${jc.jobCardNumber} put on hold.`)}
+                                  >
+                                    Hold
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );
                     })}
                     {(!order.jobCards || order.jobCards.length === 0) && (
-                      <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No job cards generated yet (released orders generate job cards from Operation Templates)</td></tr>
+                      <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No job cards generated yet (released orders generate job cards from Operation Templates)</td></tr>
                     )}
                   </tbody>
                 </table>

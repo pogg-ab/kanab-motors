@@ -180,7 +180,11 @@ export class ProductionOrderService {
     return order;
   }
 
-  async createOrder(dto: CreateProductionOrderDto, userId: number) {
+  async createOrder(
+    dto: CreateProductionOrderDto,
+    userId: number,
+    userContext?: { roleName?: string; permissions?: string[] },
+  ) {
     if (Number(dto.plannedQuantity) <= 0) {
       throw new BadRequestException('Production quantity must be greater than zero');
     }
@@ -221,6 +225,17 @@ export class ProductionOrderService {
         if (!dto.isPlanException || !dto.planExceptionReason?.trim()) {
           throw new BadRequestException(
             `Order quantity (${dto.plannedQuantity}) exceeds remaining approved plan quantity (${remaining}). Provide an authorized exception reason to override.`,
+          );
+        }
+        const perms = new Set(userContext?.permissions || []);
+        const canOverride =
+          userContext?.roleName === 'ADMIN' ||
+          perms.has('ALL_PERMISSIONS') ||
+          perms.has('PRODUCTION_ORDERS_APPROVE') ||
+          perms.has('WAREHOUSES_MANAGE');
+        if (!canOverride) {
+          throw new ForbiddenException(
+            'You do not have authority to override approved production plan quantities.',
           );
         }
       }
@@ -489,12 +504,28 @@ export class ProductionOrderService {
       componentItemId: dto.componentItemId || undefined,
       substituteItemId: dto.substituteItemId || undefined,
       reason: dto.reason.trim(),
-      approvedBy: userId,
-      approvedAt: new Date(),
       createdBy: userId,
     });
     await this.exceptionRepo.save(exc);
     return this.getOrderById(orderId);
+  }
+
+  async approveException(exceptionId: string, userId: number) {
+    const exc = await this.exceptionRepo.findOne({ where: { exceptionId } });
+    if (!exc) throw new NotFoundException(`Exception #${exceptionId} not found`);
+    if (exc.approvedBy) {
+      throw new BadRequestException('Exception has already been approved');
+    }
+    if (exc.createdBy === userId) {
+      throw new ForbiddenException(
+        'Segregation of duties: the user who recorded an exception cannot approve it',
+      );
+    }
+    await this.exceptionRepo.update(
+      { exceptionId },
+      { approvedBy: userId, approvedAt: new Date() },
+    );
+    return this.getOrderById(exc.orderId);
   }
 
   async releaseOrder(orderId: string, userId: number) {
@@ -518,11 +549,13 @@ export class ProductionOrderService {
     const unreservedMandatory = availability.components.filter(
       (c) => !c.isOptional && c.alreadyReservedForThisOrder < c.requiredQuantity,
     );
-    const hasReleaseException = (order.exceptions || []).some((e) =>
-      [
-        ProductionOrderExceptionType.PARTIAL_RELEASE,
-        ProductionOrderExceptionType.MATERIAL_SUBSTITUTION,
-      ].includes(e.exceptionType),
+    const hasReleaseException = (order.exceptions || []).some(
+      (e) =>
+        Boolean(e.approvedBy) &&
+        [
+          ProductionOrderExceptionType.PARTIAL_RELEASE,
+          ProductionOrderExceptionType.MATERIAL_SUBSTITUTION,
+        ].includes(e.exceptionType),
     );
 
     if (unreservedMandatory.length > 0 && !hasReleaseException) {
@@ -684,6 +717,18 @@ export class ProductionOrderService {
     );
     if (dupVeh.length > 0) {
       throw new BadRequestException(`VIN/Chassis ${targetVin} already exists on a finished/sold vehicle unit`);
+    }
+
+    if (!linkedSerial) {
+      const existingImportSerial = await this.dataSource.query(
+        `SELECT serial_id, serial_status FROM ckd_skd_serial WHERE serial_type = 'VIN' AND LOWER(BTRIM(serial_number)) = LOWER($1) LIMIT 1`,
+        [targetVin],
+      );
+      if (existingImportSerial.length > 0) {
+        throw new BadRequestException(
+          `VIN/Chassis ${targetVin} already exists in Import Serial Registry (status: ${existingImportSerial[0].serial_status}). Select the existing import serial record instead of manual entry.`,
+        );
+      }
     }
 
     const prevVin = unit.vinNumber;

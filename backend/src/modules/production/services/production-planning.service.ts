@@ -225,6 +225,8 @@ export class ProductionPlanningService {
       planningPeriod: existing.planningPeriod,
       plannedStartDate: existing.plannedStartDate,
       plannedCompletionDate: existing.plannedCompletionDate,
+      warehouseId: existing.warehouseId,
+      managerUserId: existing.managerUserId,
       priority: existing.priority,
       lines: existing.lines?.map((l) => ({
         itemId: l.itemId,
@@ -292,6 +294,8 @@ export class ProductionPlanningService {
             planningPeriod: dto.planningPeriod || existing.planningPeriod,
             plannedStartDate: dto.plannedStartDate || existing.plannedStartDate,
             plannedCompletionDate: dto.plannedCompletionDate || existing.plannedCompletionDate,
+            warehouseId: dto.warehouseId || existing.warehouseId,
+            managerUserId: dto.managerUserId !== undefined ? dto.managerUserId : existing.managerUserId,
             priority: dto.priority || existing.priority,
             lines: dto.lines || prevSnapshot.lines,
           },
@@ -355,6 +359,18 @@ export class ProductionPlanningService {
     const plan = await this.getPlanById(planId);
     if ([ProductionPlanStatus.COMPLETED, ProductionPlanStatus.CANCELLED].includes(plan.status)) {
       throw new BadRequestException(`Plan is already ${plan.status}`);
+    }
+
+    const activeOrders = await this.dataSource.query(
+      `SELECT order_number FROM production_order WHERE plan_id = $1 AND status <> 'CANCELLED' LIMIT 5`,
+      [planId],
+    );
+    if (activeOrders.length > 0) {
+      throw new BadRequestException(
+        `Cannot cancel plan ${plan.planNumber} while active production order(s) exist: ${activeOrders
+          .map((o: any) => o.order_number)
+          .join(', ')}`,
+      );
     }
 
     await this.planRepo.update(

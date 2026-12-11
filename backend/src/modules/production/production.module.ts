@@ -25,6 +25,7 @@ import { UnitOfMeasure } from '../products/entities/unit-of-measure.entity';
 import { Warehouse } from '../lookups/entities/warehouse.entity';
 import { StockBalance } from '../inventory/entities/stock-balance.entity';
 import { CkdSkdModule } from '../ckd-skd/ckd-skd.module';
+import { InventoryModule } from '../inventory/inventory.module';
 import { AuditModule } from '../audit/audit.module';
 
 @Module({
@@ -51,6 +52,7 @@ import { AuditModule } from '../audit/audit.module';
       StockBalance,
     ]),
     CkdSkdModule,
+    InventoryModule,
     AuditModule,
   ],
   controllers: [ProductionController],

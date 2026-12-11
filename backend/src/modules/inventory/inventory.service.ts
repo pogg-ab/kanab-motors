@@ -719,4 +719,116 @@ export class InventoryService {
   async getVehicleInventoryByStatusReport(): Promise<any[]> {
     return this.dataSource.query(`SELECT * FROM vw_vehicle_inventory_by_status`);
   }
+
+  // =====================================================================
+  // 8. COMPONENT STOCK RESERVATION (Production Integration)
+  // =====================================================================
+  async lockAndCheckComponentStock(
+    manager: any,
+    warehouseId: number,
+    itemId: string,
+  ): Promise<{ eligible: boolean; available: number; onHold: number; classification: string }> {
+    const rows = await manager.query(
+      `
+      SELECT sb.quantity_on_hand, sb.quantity_reserved,
+             COALESCE(sb.quantity_on_hold, 0) AS quantity_on_hold,
+             GREATEST(0, sb.quantity_on_hand - sb.quantity_reserved - COALESCE(sb.quantity_on_hold, 0)) AS quantity_available,
+             w.warehouse_classification
+      FROM stock_balance sb
+      JOIN warehouse w ON w.warehouse_id = sb.warehouse_id
+      WHERE sb.warehouse_id = $1 AND sb.item_id = $2
+      FOR UPDATE OF sb
+      `,
+      [warehouseId, itemId],
+    );
+    const row = rows[0];
+    if (!row) {
+      return { eligible: false, available: 0, onHold: 0, classification: 'NONE' };
+    }
+    const cls = row.warehouse_classification || 'STANDARD';
+    const eligible = cls === 'PRODUCTION' || cls === 'SATELLITE_STORE';
+    return {
+      eligible,
+      available: eligible ? Math.max(0, Number(row.quantity_available || 0)) : 0,
+      onHold: Number(row.quantity_on_hold || 0),
+      classification: cls,
+    };
+  }
+
+  async reserveComponentStock(
+    manager: any,
+    params: { warehouseId: number; itemId: string; quantity: number; orderId?: string; userId?: number },
+  ): Promise<void> {
+    if (params.quantity <= 0) {
+      throw new BadRequestException('Reservation quantity must be greater than zero');
+    }
+    const check = await this.lockAndCheckComponentStock(manager, params.warehouseId, params.itemId);
+    if (!check.eligible) {
+      throw new BadRequestException(
+        `Warehouse #${params.warehouseId} (${check.classification}) is not a production-eligible location (must be PRODUCTION or SATELLITE_STORE)`,
+      );
+    }
+    if (check.available < params.quantity) {
+      throw new BadRequestException(
+        `Insufficient available stock in Warehouse #${params.warehouseId} for item #${params.itemId} (available ${check.available}, onHold ${check.onHold}, requested ${params.quantity})`,
+      );
+    }
+    await manager.query(
+      `
+      UPDATE stock_balance
+      SET quantity_reserved = quantity_reserved + $1, updated_at = NOW()
+      WHERE warehouse_id = $2 AND item_id = $3
+      `,
+      [params.quantity, params.warehouseId, params.itemId],
+    );
+    await manager.query(
+      `
+      INSERT INTO audit_log (entity_type, entity_id, action, changed_by, new_value)
+      VALUES ('STOCK_BALANCE', $1, 'UPDATE', $2, $3::jsonb)
+      `,
+      [
+        `${params.warehouseId}:${params.itemId}`,
+        params.userId || 1,
+        JSON.stringify({
+          event: 'INVENTORY_RESERVE',
+          warehouseId: params.warehouseId,
+          itemId: params.itemId,
+          quantityReservedDelta: params.quantity,
+          orderId: params.orderId,
+        }),
+      ],
+    );
+  }
+
+  async releaseComponentReservation(
+    manager: any,
+    params: { warehouseId: number; itemId: string; quantity: number; orderId?: string; userId?: number },
+  ): Promise<void> {
+    if (params.quantity <= 0) return;
+    await manager.query(
+      `
+      UPDATE stock_balance
+      SET quantity_reserved = GREATEST(0, quantity_reserved - $1), updated_at = NOW()
+      WHERE warehouse_id = $2 AND item_id = $3
+      `,
+      [params.quantity, params.warehouseId, params.itemId],
+    );
+    await manager.query(
+      `
+      INSERT INTO audit_log (entity_type, entity_id, action, changed_by, new_value)
+      VALUES ('STOCK_BALANCE', $1, 'UPDATE', $2, $3::jsonb)
+      `,
+      [
+        `${params.warehouseId}:${params.itemId}`,
+        params.userId || 1,
+        JSON.stringify({
+          event: 'INVENTORY_RESERVE_RELEASE',
+          warehouseId: params.warehouseId,
+          itemId: params.itemId,
+          quantityReleasedDelta: params.quantity,
+          orderId: params.orderId,
+        }),
+      ],
+    );
+  }
 }

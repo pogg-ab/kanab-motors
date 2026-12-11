@@ -406,7 +406,7 @@ export class BomManagementService {
       throw new BadRequestException(`BOM ${bom.bomCode} must be APPROVED before explosion`);
     }
 
-    // Aggregate identical component + specification
+    // Aggregate identical component + specification, calculating wastage per line before combining
     const aggregated = new Map<
       string,
       {
@@ -414,7 +414,8 @@ export class BomManagementService {
         specification?: string;
         uomId: number;
         qtyPerVehicle: number;
-        wastagePercent: number;
+        grossRequirement: number;
+        wastageQuantity: number;
         isOptional: boolean;
         isCritical: boolean;
         isSerialized: boolean;
@@ -424,10 +425,14 @@ export class BomManagementService {
 
     for (const line of bom.lines || []) {
       const key = `${line.componentItemId}::${(line.specification || '').trim().toLowerCase()}`;
+      const lineQty = Number(line.requiredQuantity);
+      const lineGross = params.plannedQuantity * lineQty;
+      const lineWastage = lineGross * (Number(line.wastagePercent || 0) / 100);
       const existing = aggregated.get(key);
       if (existing) {
-        existing.qtyPerVehicle += Number(line.requiredQuantity);
-        existing.wastagePercent = Math.max(existing.wastagePercent, Number(line.wastagePercent || 0));
+        existing.qtyPerVehicle += lineQty;
+        existing.grossRequirement += lineGross;
+        existing.wastageQuantity += lineWastage;
         existing.isOptional = existing.isOptional && line.isOptional;
         existing.isCritical = existing.isCritical || line.isCritical;
         existing.isSerialized = existing.isSerialized || line.isSerialized;
@@ -436,8 +441,9 @@ export class BomManagementService {
           componentItemId: line.componentItemId,
           specification: line.specification,
           uomId: line.uomId,
-          qtyPerVehicle: Number(line.requiredQuantity),
-          wastagePercent: Number(line.wastagePercent || 0),
+          qtyPerVehicle: lineQty,
+          grossRequirement: lineGross,
+          wastageQuantity: lineWastage,
           isOptional: Boolean(line.isOptional),
           isCritical: Boolean(line.isCritical),
           isSerialized: Boolean(line.isSerialized),
@@ -461,8 +467,9 @@ export class BomManagementService {
 
       const savedMaterials: ProductionOrderMaterial[] = [];
       for (const item of aggregated.values()) {
-        const gross = Number((params.plannedQuantity * item.qtyPerVehicle).toFixed(4));
-        const wastageQty = Number(((gross * item.wastagePercent) / 100).toFixed(4));
+        const gross = Number(item.grossRequirement.toFixed(4));
+        const wastageQty = Number(item.wastageQuantity.toFixed(4));
+        const effectiveWastagePct = gross > 0 ? Number(((wastageQty / gross) * 100).toFixed(2)) : 0;
         const totalReq = Number((gross + wastageQty).toFixed(4));
 
         const mat = manager.create(ProductionOrderMaterial, {
@@ -475,7 +482,7 @@ export class BomManagementService {
           qtyPerVehicle: item.qtyPerVehicle,
           plannedOrderQty: params.plannedQuantity,
           grossRequirement: gross,
-          wastagePercent: item.wastagePercent,
+          wastagePercent: effectiveWastagePct,
           wastageQuantity: wastageQty,
           totalRequirement: totalReq,
           isOptional: item.isOptional,
