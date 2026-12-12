@@ -246,3 +246,6 @@ docker compose pull frontend && docker compose up -d frontend
 docker compose pull backend && docker compose up -d backend
 docker exec -it kanab_backend node dist/database/seed.js
 
+docker build -t poggab/kanab-backend:latest ./backend; docker push poggab/kanab-backend:latest
+docker build -t poggab/kanab-frontend:latest ./frontend; docker push poggab/kanab-frontend:latest
+
