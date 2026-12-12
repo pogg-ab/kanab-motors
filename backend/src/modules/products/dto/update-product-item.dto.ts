@@ -35,6 +35,21 @@ export class UpdateProductItemDto {
   model?: string;
 
   @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  itemType?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  usageType?: string;
+
+  @ApiPropertyOptional()
+  @IsBoolean()
+  @IsOptional()
+  isIndividuallyTracked?: boolean;
+
+  @ApiPropertyOptional()
   @IsNumber()
   @IsOptional()
   uomId?: number;

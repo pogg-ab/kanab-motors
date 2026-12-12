@@ -103,6 +103,21 @@ export class CreateProductItemDto {
   @IsOptional()
   drivingRangeKm?: number;
 
+  @ApiPropertyOptional({ example: 'VEHICLE', default: 'VEHICLE' })
+  @IsString()
+  @IsOptional()
+  itemType?: string;
+
+  @ApiPropertyOptional({ example: 'BOTH', default: 'BOTH' })
+  @IsString()
+  @IsOptional()
+  usageType?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsBoolean()
+  @IsOptional()
+  isIndividuallyTracked?: boolean;
+
   @ApiPropertyOptional({ default: true })
   @IsBoolean()
   @IsOptional()
