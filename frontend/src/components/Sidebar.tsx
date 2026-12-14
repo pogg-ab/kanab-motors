@@ -215,6 +215,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isOpe
       icon: Wrench,
       permissions: TAB_PERMISSIONS.production,
     },
+    {
+      id: 'material-execution',
+      label: 'Line Feeding & Stores',
+      module: 'Picking, Issuance & Returns',
+      icon: Boxes,
+      permissions: TAB_PERMISSIONS.production,
+    },
   ];
 
   const masterItems = [

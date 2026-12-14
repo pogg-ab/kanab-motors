@@ -75,6 +75,18 @@ export class ProductionOrderMaterial {
   @Column({ name: 'serial_type', length: 20, nullable: true })
   serialType?: string;
 
+  @Column({ name: 'is_supplementary', type: 'boolean', default: false })
+  isSupplementary: boolean;
+
+  @Column({ name: 'supplementary_reason', type: 'text', nullable: true })
+  supplementaryReason?: string;
+
+  @Column({ name: 'approved_by', type: 'int', nullable: true })
+  approvedBy?: number;
+
+  @Column({ name: 'approved_at', type: 'timestamptz', nullable: true })
+  approvedAt?: Date;
+
   @Column({ name: 'calculated_by', type: 'int' })
   calculatedBy: number;
 

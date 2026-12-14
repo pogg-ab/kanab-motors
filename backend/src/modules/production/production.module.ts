@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProductionController } from './production.controller';
+import { MaterialExecutionController } from './material-execution.controller';
 import { BomManagementService } from './services/bom-management.service';
 import { ProductionPlanningService } from './services/production-planning.service';
 import { ProductionOrderService } from './services/production-order.service';
 import { MaterialAvailabilityService } from './services/material-availability.service';
+import { MaterialExecutionService } from './services/material-execution.service';
 import { ProductionPlan } from './entities/production-plan.entity';
 import { ProductionPlanLine } from './entities/production-plan-line.entity';
 import { ProductionPlanRevision } from './entities/production-plan-revision.entity';
@@ -17,6 +19,18 @@ import { ProductionUnit } from './entities/production-unit.entity';
 import { ProductionUnitVinHistory } from './entities/production-unit-vin-history.entity';
 import { AssemblyOperationTemplate } from './entities/assembly-operation-template.entity';
 import { JobCard } from './entities/job-card.entity';
+import { MaterialPickingList } from './entities/material-picking-list.entity';
+import { MaterialPickingListLine } from './entities/material-picking-list-line.entity';
+import { MaterialIssue } from './entities/material-issue.entity';
+import { MaterialIssueLine } from './entities/material-issue-line.entity';
+import { SatelliteStoreConfig } from './entities/satellite-store-config.entity';
+import { LineSideTransfer } from './entities/line-side-transfer.entity';
+import { LineSideTransferLine } from './entities/line-side-transfer-line.entity';
+import { ToolCustody } from './entities/tool-custody.entity';
+import { MaterialConsumption } from './entities/material-consumption.entity';
+import { MaterialReturn } from './entities/material-return.entity';
+import { MaterialLoss } from './entities/material-loss.entity';
+import { MaterialMovementLog } from './entities/material-movement-log.entity';
 import { Bom } from '../ckd-skd/entities/bom.entity';
 import { BomLine } from '../ckd-skd/entities/bom-line.entity';
 import { CkdSkdSerial } from '../ckd-skd/entities/ckd-skd-serial.entity';
@@ -43,6 +57,18 @@ import { AuditModule } from '../audit/audit.module';
       ProductionUnitVinHistory,
       AssemblyOperationTemplate,
       JobCard,
+      MaterialPickingList,
+      MaterialPickingListLine,
+      MaterialIssue,
+      MaterialIssueLine,
+      SatelliteStoreConfig,
+      LineSideTransfer,
+      LineSideTransferLine,
+      ToolCustody,
+      MaterialConsumption,
+      MaterialReturn,
+      MaterialLoss,
+      MaterialMovementLog,
       Bom,
       BomLine,
       CkdSkdSerial,
@@ -55,18 +81,20 @@ import { AuditModule } from '../audit/audit.module';
     InventoryModule,
     AuditModule,
   ],
-  controllers: [ProductionController],
+  controllers: [ProductionController, MaterialExecutionController],
   providers: [
     BomManagementService,
     ProductionPlanningService,
     ProductionOrderService,
     MaterialAvailabilityService,
+    MaterialExecutionService,
   ],
   exports: [
     BomManagementService,
     ProductionPlanningService,
     ProductionOrderService,
     MaterialAvailabilityService,
+    MaterialExecutionService,
   ],
 })
 export class ProductionModule {}

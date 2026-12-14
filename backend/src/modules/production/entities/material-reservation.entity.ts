@@ -71,6 +71,15 @@ export class MaterialReservation {
   @Column({ name: 'reserved_quantity', type: 'numeric', precision: 18, scale: 4 })
   reservedQuantity: number;
 
+  @Column({ name: 'picked_quantity', type: 'numeric', precision: 18, scale: 4, default: 0 })
+  pickedQuantity: number;
+
+  @Column({ name: 'issued_quantity', type: 'numeric', precision: 18, scale: 4, default: 0 })
+  issuedQuantity: number;
+
+  @Column({ name: 'reservation_strategy', length: 20, default: 'FIFO' })
+  reservationStrategy: string;
+
   @Column({ length: 20, default: MaterialReservationStatus.ACTIVE })
   status: MaterialReservationStatus;
 

@@ -2511,6 +2511,70 @@ export const api = {
   updateJobCardStatus: (jobCardId: string, data: { status: string; completionComments?: string; actualDurationMinutes?: number }) =>
     apiClient.patch<any>(`/production/job-cards/${jobCardId}/status`, data).then((r) => r.data),
 
+  // ============================================================================
+  // Package 3 (KMSICAMS-21): Material Reservation, Kitting, Line Feeding & Satellite Store
+  // ============================================================================
+  getWp3OrderMaterialsSummary: (orderId: string) =>
+    apiClient.get<any>(`/production/wp3/orders/${orderId}/materials-summary`).then((r) => r.data),
+  addWp3SupplementaryMaterial: (orderId: string, data: { componentItemId: string; quantity: number; reason: string; specification?: string }) =>
+    apiClient.post<any>(`/production/wp3/orders/${orderId}/supplementary-materials`, data).then((r) => r.data),
+  listWp3Reservations: (orderId?: string) =>
+    apiClient.get<any[]>('/production/wp3/reservations', { params: orderId ? { orderId } : undefined }).then((r) => r.data),
+  reserveWp3MaterialAtomic: (orderId: string, data: { componentItemId: string; warehouseId: number; quantity: number; strategy?: string; batchId?: string; serialId?: string; materialId?: string; idempotencyKey?: string }) =>
+    apiClient.post<any>(`/production/wp3/orders/${orderId}/reserve`, data).then((r) => r.data),
+  listWp3PickingLists: (orderId?: string) =>
+    apiClient.get<any[]>('/production/wp3/picking-lists', { params: orderId ? { orderId } : undefined }).then((r) => r.data),
+  generateWp3PickingList: (data: any) =>
+    apiClient.post<any>('/production/wp3/picking-lists', data).then((r) => r.data),
+  updateWp3PickingProgress: (id: string, lines: Array<{ pickingLineId: string; pickedQuantity: number }>) =>
+    apiClient.patch<any>(`/production/wp3/picking-lists/${id}/pick`, { lines }).then((r) => r.data),
+  cancelWp3PickingList: (id: string, reason: string) =>
+    apiClient.post<any>(`/production/wp3/picking-lists/${id}/cancel`, { reason }).then((r) => r.data),
+  listWp3Issues: (orderId?: string) =>
+    apiClient.get<any[]>('/production/wp3/issues', { params: orderId ? { orderId } : undefined }).then((r) => r.data),
+  issueWp3Materials: (data: any) =>
+    apiClient.post<any>('/production/wp3/issues', data).then((r) => r.data),
+  reverseWp3Issue: (id: string, reason: string) =>
+    apiClient.post<any>(`/production/wp3/issues/${id}/reverse`, { reason }).then((r) => r.data),
+  listWp3SatelliteStores: () =>
+    apiClient.get<any[]>('/production/wp3/satellite-stores').then((r) => r.data),
+  upsertWp3SatelliteStore: (data: any) =>
+    apiClient.post<any>('/production/wp3/satellite-stores', data).then((r) => r.data),
+  getWp3ReplenishmentAlerts: () =>
+    apiClient.get<any[]>('/production/wp3/satellite-stores/replenishment-alerts').then((r) => r.data),
+  listWp3LineTransfers: () =>
+    apiClient.get<any[]>('/production/wp3/line-transfers').then((r) => r.data),
+  createWp3LineTransfer: (data: any) =>
+    apiClient.post<any>('/production/wp3/line-transfers', data).then((r) => r.data),
+  advanceWp3LineTransfer: (id: string, data: any) =>
+    apiClient.patch<any>(`/production/wp3/line-transfers/${id}/advance`, data).then((r) => r.data),
+  listWp3Tools: () =>
+    apiClient.get<any[]>('/production/wp3/tools').then((r) => r.data),
+  issueWp3Tool: (data: any) =>
+    apiClient.post<any>('/production/wp3/tools/issue', data).then((r) => r.data),
+  returnWp3Tool: (id: string, data: { returnCondition: string; remarks?: string }) =>
+    apiClient.post<any>(`/production/wp3/tools/${id}/return`, data).then((r) => r.data),
+  listWp3Consumptions: (orderId?: string) =>
+    apiClient.get<any[]>('/production/wp3/consumptions', { params: orderId ? { orderId } : undefined }).then((r) => r.data),
+  recordWp3Consumption: (data: any) =>
+    apiClient.post<any>('/production/wp3/consumptions', data).then((r) => r.data),
+  reverseWp3Consumption: (id: string, reason: string) =>
+    apiClient.post<any>(`/production/wp3/consumptions/${id}/reverse`, { reason }).then((r) => r.data),
+  listWp3Returns: (orderId?: string) =>
+    apiClient.get<any[]>('/production/wp3/returns', { params: orderId ? { orderId } : undefined }).then((r) => r.data),
+  returnWp3Materials: (data: any) =>
+    apiClient.post<any>('/production/wp3/returns', data).then((r) => r.data),
+  listWp3Losses: (orderId?: string) =>
+    apiClient.get<any[]>('/production/wp3/losses', { params: orderId ? { orderId } : undefined }).then((r) => r.data),
+  reportWp3Loss: (data: any) =>
+    apiClient.post<any>('/production/wp3/losses', data).then((r) => r.data),
+  approveWp3WriteOff: (id: string) =>
+    apiClient.post<any>(`/production/wp3/losses/${id}/approve-writeoff`).then((r) => r.data),
+  getWp3Movements: (params?: any) =>
+    apiClient.get<any[]>('/production/wp3/movements', { params }).then((r) => r.data),
+  getWp3Reports: (orderId?: string) =>
+    apiClient.get<any>('/production/wp3/reports', { params: orderId ? { orderId } : undefined }).then((r) => r.data),
+
 };
 
 // ============================================================================
