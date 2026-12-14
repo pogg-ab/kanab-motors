@@ -149,7 +149,7 @@ function MainAppContent() {
       case 'assembly-operations':
         return 'Shop-Floor Execution: Assembly Stages, Workstations, Job Cards & Labour';
       case 'material-execution':
-        return 'Manufacturing (WP3): Material Picking, Issuance, Satellite Stores & Variance';
+        return 'Manufacturing: Material Picking, Issuance, Satellite Stores & Variance';
       case 'statement':
         return 'Financial Engine: Customer Ledger & Statement of Account';
       case 'enquiries':

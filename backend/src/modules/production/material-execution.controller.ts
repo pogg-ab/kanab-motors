@@ -19,6 +19,10 @@ import { MaterialLossCategory } from './entities/material-loss.entity';
 export class MaterialExecutionController {
   constructor(private readonly service: MaterialExecutionService) {}
 
+  private getUserId(req: any): number {
+    return Number(req?.user?.userId || req?.user?.id || req?.user?.sub || 1);
+  }
+
   // 2.1 Requirements & Supplementary Materials
   @Get('orders/:orderId/materials-summary')
   getOrderMaterialSummary(@Param('orderId', PositiveBigIntIdPipe) orderId: string) {
@@ -38,7 +42,7 @@ export class MaterialExecutionController {
     },
     @Request() req: any,
   ) {
-    return this.service.addSupplementaryMaterial(orderId, dto, req.user.userId);
+    return this.service.addSupplementaryMaterial(orderId, dto, this.getUserId(req));
   }
 
   // 2.2 Atomic Reservations
@@ -64,7 +68,7 @@ export class MaterialExecutionController {
     },
     @Request() req: any,
   ) {
-    return this.service.reserveMaterialAtomic(orderId, dto, req.user.userId);
+    return this.service.reserveMaterialAtomic(orderId, dto, this.getUserId(req));
   }
 
   // 2.3 Picking Lists
@@ -90,7 +94,7 @@ export class MaterialExecutionController {
     },
     @Request() req: any,
   ) {
-    return this.service.generatePickingList(dto, req.user.userId);
+    return this.service.generatePickingList(dto, this.getUserId(req));
   }
 
   @Patch('picking-lists/:id/pick')
@@ -100,7 +104,7 @@ export class MaterialExecutionController {
     @Body() dto: { lines: Array<{ pickingLineId: string; pickedQuantity: number }> },
     @Request() req: any,
   ) {
-    return this.service.updatePickingProgress(id, dto, req.user.userId);
+    return this.service.updatePickingProgress(id, dto, this.getUserId(req));
   }
 
   @Post('picking-lists/:id/cancel')
@@ -110,7 +114,7 @@ export class MaterialExecutionController {
     @Body() dto: { reason: string },
     @Request() req: any,
   ) {
-    return this.service.cancelPickingList(id, dto.reason || 'Cancelled', req.user.userId);
+    return this.service.cancelPickingList(id, dto.reason || 'Cancelled', this.getUserId(req));
   }
 
   // 2.4 Material Issuance & Reversal
@@ -144,7 +148,7 @@ export class MaterialExecutionController {
     },
     @Request() req: any,
   ) {
-    return this.service.issueMaterials(dto, req.user.userId);
+    return this.service.issueMaterials(dto, this.getUserId(req));
   }
 
   @Post('issues/:id/reverse')
@@ -154,7 +158,7 @@ export class MaterialExecutionController {
     @Body() dto: { reason: string },
     @Request() req: any,
   ) {
-    return this.service.reverseMaterialIssue(id, dto.reason || 'Reversed', req.user.userId);
+    return this.service.reverseMaterialIssue(id, dto.reason || 'Reversed', this.getUserId(req));
   }
 
   // 2.5 Satellite Stores & Line-Side Transfers
@@ -182,7 +186,7 @@ export class MaterialExecutionController {
   @Post('line-transfers')
   @RequirePermissions('INVENTORY_TRANSFER', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   createLineTransfer(@Body() dto: any, @Request() req: any) {
-    return this.service.createLineTransfer(dto, req.user.userId);
+    return this.service.createLineTransfer(dto, this.getUserId(req));
   }
 
   @Patch('line-transfers/:id/advance')
@@ -192,7 +196,7 @@ export class MaterialExecutionController {
     @Body() dto: any,
     @Request() req: any,
   ) {
-    return this.service.advanceLineTransfer(id, dto, req.user.userId);
+    return this.service.advanceLineTransfer(id, dto, this.getUserId(req));
   }
 
   // 2.6 Tool Custody
@@ -204,7 +208,7 @@ export class MaterialExecutionController {
   @Post('tools/issue')
   @RequirePermissions('JOB_CARDS_MANAGE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   issueTool(@Body() dto: any, @Request() req: any) {
-    return this.service.issueTool(dto, req.user.userId);
+    return this.service.issueTool(dto, this.getUserId(req));
   }
 
   @Post('tools/:id/return')
@@ -214,7 +218,7 @@ export class MaterialExecutionController {
     @Body() dto: { returnCondition: string; remarks?: string },
     @Request() req: any,
   ) {
-    return this.service.returnTool(id, dto, req.user.userId);
+    return this.service.returnTool(id, dto, this.getUserId(req));
   }
 
   // 2.7 Consumption & Reversal
@@ -226,7 +230,7 @@ export class MaterialExecutionController {
   @Post('consumptions')
   @RequirePermissions('JOB_CARDS_MANAGE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   recordConsumption(@Body() dto: any, @Request() req: any) {
-    return this.service.recordConsumption(dto, req.user.userId);
+    return this.service.recordConsumption(dto, this.getUserId(req));
   }
 
   @Post('consumptions/:id/reverse')
@@ -236,7 +240,7 @@ export class MaterialExecutionController {
     @Body() dto: { reason: string },
     @Request() req: any,
   ) {
-    return this.service.reverseConsumption(id, dto.reason || 'Reversed', req.user.userId);
+    return this.service.reverseConsumption(id, dto.reason || 'Reversed', this.getUserId(req));
   }
 
   // 2.8 Returns
@@ -263,7 +267,7 @@ export class MaterialExecutionController {
     },
     @Request() req: any,
   ) {
-    return this.service.returnUnusedMaterials(dto, req.user.userId);
+    return this.service.returnUnusedMaterials(dto, this.getUserId(req));
   }
 
   // 2.9 Losses / Damage / Quarantine / Write-Off
@@ -291,13 +295,13 @@ export class MaterialExecutionController {
     },
     @Request() req: any,
   ) {
-    return this.service.reportMaterialLoss(dto, req.user.userId);
+    return this.service.reportMaterialLoss(dto, this.getUserId(req));
   }
 
   @Post('losses/:id/approve-writeoff')
   @RequirePermissions('PRODUCTION_ORDERS_APPROVE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   approveMaterialWriteOff(@Param('id', PositiveBigIntIdPipe) id: string, @Request() req: any) {
-    return this.service.approveMaterialWriteOff(id, req.user.userId);
+    return this.service.approveMaterialWriteOff(id, this.getUserId(req));
   }
 
   // 2.11 Movement History & 2.12 Reports

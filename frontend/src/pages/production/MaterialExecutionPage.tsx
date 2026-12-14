@@ -177,10 +177,9 @@ export const MaterialExecutionPage: React.FC = () => {
           <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Boxes size={22} color="#06b6d4" />
             Material Reservation, Kitting, Line Feeding & Satellite Stores
-            <span className="badge badge-cyan" style={{ fontSize: '0.72rem' }}>WP3</span>
           </h1>
           <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-            KMSICAMS-21 — Picking lists, atomic reservations, warehouse issuance, satellite stores, consumption, returns, losses & variance reporting.
+            Picking lists, atomic reservations, warehouse issuance, satellite stores, consumption, returns, losses & variance reporting.
           </p>
         </div>
 
@@ -244,7 +243,7 @@ export const MaterialExecutionPage: React.FC = () => {
       {activeTab === 'requirements' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>2.1 Order Material Requirements & Balances</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>Order Material Requirements & Balances</h3>
             {!selectedOrderId ? (
               <p style={{ color: 'var(--text-muted)' }}>Select a Production Order above to view material requirements.</p>
             ) : (
@@ -291,7 +290,7 @@ export const MaterialExecutionPage: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
             {/* Atomic Reserve Form */}
             <div className="card" style={{ padding: '1rem' }}>
-              <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>2.2 Atomic Material Reservation (FIFO/FEFO/Batch)</h3>
+              <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>Atomic Material Reservation (FIFO/FEFO/Batch)</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                 <select className="input" value={resForm.componentItemId} onChange={(e) => setResForm({ ...resForm, componentItemId: e.target.value })}>
                   <option value="">-- Select Component --</option>
@@ -396,7 +395,7 @@ export const MaterialExecutionPage: React.FC = () => {
       {activeTab === 'picking' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>2.3 Generate Picking List from Reservations</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>Generate Picking List from Reservations</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.6rem' }}>
               <select className="input" value={pickForm.sourceWarehouseId} onChange={(e) => setPickForm({ ...pickForm, sourceWarehouseId: e.target.value })}>
                 <option value="">-- Source Warehouse --</option>
@@ -487,7 +486,7 @@ export const MaterialExecutionPage: React.FC = () => {
                           )
                         }
                       >
-                        2.4 Issue Picked Materials
+                        Issue Picked Materials
                       </button>
                     )}
                   </div>
@@ -513,7 +512,7 @@ export const MaterialExecutionPage: React.FC = () => {
           </div>
 
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>2.4 Material Issue Vouchers</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>Material Issue Vouchers</h3>
             <table className="table">
               <thead>
                 <tr><th>Issue #</th><th>Order</th><th>Source → Dest</th><th>Lines</th><th>Status</th><th>Action</th></tr>
@@ -569,7 +568,7 @@ export const MaterialExecutionPage: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
             <div className="card" style={{ padding: '1rem' }}>
-              <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>2.5 Configure Satellite Store / Line Location</h3>
+              <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>Configure Satellite Store / Line Location</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
                 <select className="input" value={satForm.warehouseId} onChange={(e) => setSatForm({ ...satForm, warehouseId: e.target.value })}>
                   <option value="">-- Select Warehouse --</option>
@@ -588,9 +587,18 @@ export const MaterialExecutionPage: React.FC = () => {
                   <input className="input" placeholder="Workstation" value={satForm.workstation} onChange={(e) => setSatForm({ ...satForm, workstation: e.target.value })} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem' }}>
-                  <input type="number" className="input" placeholder="Min Qty" value={satForm.minQuantity} onChange={(e) => setSatForm({ ...satForm, minQuantity: Number(e.target.value) })} />
-                  <input type="number" className="input" placeholder="Max Qty" value={satForm.maxQuantity} onChange={(e) => setSatForm({ ...satForm, maxQuantity: Number(e.target.value) })} />
-                  <input type="number" className="input" placeholder="Reorder Qty" value={satForm.reorderQuantity} onChange={(e) => setSatForm({ ...satForm, reorderQuantity: Number(e.target.value) })} />
+                  <div>
+                    <label className="form-label" style={{ fontSize: '0.75rem', marginBottom: '0.2rem', display: 'block' }}>Min Qty</label>
+                    <input type="number" className="input" placeholder="Min Qty" value={satForm.minQuantity} onChange={(e) => setSatForm({ ...satForm, minQuantity: Number(e.target.value) })} />
+                  </div>
+                  <div>
+                    <label className="form-label" style={{ fontSize: '0.75rem', marginBottom: '0.2rem', display: 'block' }}>Max Qty</label>
+                    <input type="number" className="input" placeholder="Max Qty" value={satForm.maxQuantity} onChange={(e) => setSatForm({ ...satForm, maxQuantity: Number(e.target.value) })} />
+                  </div>
+                  <div>
+                    <label className="form-label" style={{ fontSize: '0.75rem', marginBottom: '0.2rem', display: 'block' }}>Reorder Qty</label>
+                    <input type="number" className="input" placeholder="Reorder Qty" value={satForm.reorderQuantity} onChange={(e) => setSatForm({ ...satForm, reorderQuantity: Number(e.target.value) })} />
+                  </div>
                 </div>
                 <button
                   className="btn btn-cyan"
@@ -677,7 +685,7 @@ export const MaterialExecutionPage: React.FC = () => {
       {activeTab === 'tools' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>2.6 Issue Reusable Tool / Equipment (Non-Consumed Custody)</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>Issue Reusable Tool / Equipment (Non-Consumed Custody)</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.6rem' }}>
               <select className="input" value={toolForm.toolItemId} onChange={(e) => setToolForm({ ...toolForm, toolItemId: e.target.value })}>
                 <option value="">-- Select Tool Item --</option>
@@ -746,7 +754,7 @@ export const MaterialExecutionPage: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
           {/* 2.7 Consumption */}
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>2.7 Record Actual Consumption</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>Record Actual Consumption</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <select className="input" value={consForm.issueLineId} onChange={(e) => {
                 const il = allIssueLines.find((x) => String(x.issueLineId) === e.target.value);
@@ -789,7 +797,7 @@ export const MaterialExecutionPage: React.FC = () => {
 
           {/* 2.8 Returns */}
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>2.8 Return Unused Materials</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>Return Unused Materials</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <select className="input" value={retForm.componentItemId} onChange={(e) => setRetForm({ ...retForm, componentItemId: e.target.value })}>
                 <option value="">-- Component --</option>
@@ -828,7 +836,7 @@ export const MaterialExecutionPage: React.FC = () => {
 
           {/* 2.9 Losses / Quarantine */}
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>2.9 Damaged / Rejected / Wasted Material</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>Damaged / Rejected / Wasted Material</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <select className="input" value={lossForm.componentItemId} onChange={(e) => setLossForm({ ...lossForm, componentItemId: e.target.value })}>
                 <option value="">-- Component --</option>
@@ -876,7 +884,7 @@ export const MaterialExecutionPage: React.FC = () => {
       {activeTab === 'reports' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>2.12 Material Availability, Unissued & Variance Report</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>Material Availability, Unissued & Variance Report</h3>
             <div style={{ overflowX: 'auto' }}>
               <table className="table">
                 <thead>
@@ -918,7 +926,7 @@ export const MaterialExecutionPage: React.FC = () => {
           </div>
 
           <div className="card" style={{ padding: '1rem' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>2.11 End-to-End Material Movement History</h3>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem' }}>End-to-End Material Movement History</h3>
             <div style={{ overflowX: 'auto' }}>
               <table className="table">
                 <thead>
