@@ -1103,6 +1103,9 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                   Progress: <strong>{unitHistoryData.progress?.progressPercent}%</strong> · Current Stage:{' '}
                   <strong>{unitHistoryData.progress?.currentStage}</strong> · Total Labour:{' '}
                   <strong>{unitHistoryData.totalLabourHours} hrs</strong>
+                  {unitHistoryData.unit?.batch && (
+                    <> · CKD/SKD Batch: <strong>{unitHistoryData.unit.batch.batchCode}</strong></>
+                  )}
                 </div>
               </div>
               <button className="btn btn-secondary btn-sm" onClick={() => setUnitHistoryData(null)}><X size={15} /></button>
@@ -1112,17 +1115,28 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                 <h4 style={{ margin: '0 0 0.65rem 0', fontSize: '0.92rem' }}>Operations &amp; Stage Progress</h4>
                 <table className="table">
                   <thead>
-                    <tr><th>Seq</th><th>Operation</th><th>Stage</th><th>Workstation</th><th>Assignee</th><th>Status</th></tr>
+                    <tr><th>Seq</th><th>Operation</th><th>Stage</th><th>Workstation</th><th>Assignee</th><th>Status / Notes</th></tr>
                   </thead>
                   <tbody>
                     {(unitHistoryData.progress?.jobCards || []).map((jc: any) => (
                       <tr key={jc.jobCardId}>
                         <td>{jc.sequenceNo}</td>
-                        <td>{jc.operationCode} — {jc.operationName}</td>
+                        <td>
+                          {jc.operationCode} — {jc.operationName}
+                          {(jc.installedSerialIds || []).length > 0 && (
+                            <div style={{ fontSize: '0.72rem', color: 'var(--accent-cyan)' }}>
+                              Installed Serial IDs: {(jc.installedSerialIds || []).join(', ')}
+                            </div>
+                          )}
+                        </td>
                         <td>{jc.stage?.stageName || '—'}</td>
                         <td>{jc.workstation || '—'}</td>
                         <td>{jc.assignee?.fullName || jc.assignedTeam?.teamName || '—'}</td>
-                        <td><span className="badge badge-cyan">{jc.status}</span></td>
+                        <td>
+                          <span className="badge badge-cyan">{jc.status}</span>
+                          {jc.holdReason && <div style={{ fontSize: '0.72rem', color: 'var(--accent-amber)' }}>Hold: {jc.holdReason}</div>}
+                          {jc.correctionReason && <div style={{ fontSize: '0.72rem', color: 'var(--accent-rose)' }}>Correction: {jc.correctionReason}</div>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1143,6 +1157,28 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                           <td>{le.activityType}</td>
                           <td>{le.activeHours} hrs</td>
                           <td><span className="badge badge-indigo">{le.approvalStatus}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {(unitHistoryData.materialConsumptions || []).length > 0 && (
+                <div className="card" style={{ padding: '1rem' }}>
+                  <h4 style={{ margin: '0 0 0.65rem 0', fontSize: '0.92rem' }}>Linked Material Consumptions</h4>
+                  <table className="table">
+                    <thead>
+                      <tr><th>Consumption #</th><th>Component Item</th><th>Qty</th><th>Serial ID</th><th>Status</th><th>When</th></tr>
+                    </thead>
+                    <tbody>
+                      {unitHistoryData.materialConsumptions.map((mc: any) => (
+                        <tr key={mc.consumptionId}>
+                          <td><strong>{mc.consumptionNumber}</strong></td>
+                          <td>Item #{mc.componentItemId}</td>
+                          <td>{mc.consumedQuantity}</td>
+                          <td>{mc.serialId || '—'}</td>
+                          <td><span className="badge badge-emerald">{mc.status}</span></td>
+                          <td>{new Date(mc.consumedAt).toLocaleString()}</td>
                         </tr>
                       ))}
                     </tbody>

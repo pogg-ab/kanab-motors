@@ -307,7 +307,7 @@ export class AssemblyOperationsService {
     },
     userId: number,
   ) {
-    const jc = await this.jobCardRepo.findOne({ where: { jobCardId } });
+    const jc = await this.jobCardRepo.findOne({ where: { jobCardId }, relations: ['template'] });
     if (!jc) throw new NotFoundException(`Job card #${jobCardId} not found`);
     if ([JobCardStatus.COMPLETED, JobCardStatus.CANCELLED].includes(jc.status)) {
       throw new BadRequestException(`Cannot reassign a ${jc.status} job card`);
@@ -320,6 +320,25 @@ export class AssemblyOperationsService {
       );
       if (!userRows[0] || userRows[0].is_active === false) {
         throw new BadRequestException(`Employee #${dto.assignedUserId} is inactive or does not exist`);
+      }
+
+      const requiredSkills = (jc.template?.requiredSkills || []).map((s) => s.trim().toLowerCase()).filter(Boolean);
+      if (requiredSkills.length > 0) {
+        const memberRows = await this.dataSource.query(
+          `SELECT skills FROM assembly_team_member WHERE user_id = $1 AND is_active = TRUE`,
+          [dto.assignedUserId],
+        );
+        if (memberRows.length > 0) {
+          const empSkills = new Set<string>(
+            memberRows.flatMap((r: any) => (Array.isArray(r.skills) ? r.skills : [])).map((s: string) => s.trim().toLowerCase()),
+          );
+          const missing = requiredSkills.filter((req) => !empSkills.has(req));
+          if (missing.length > 0) {
+            throw new BadRequestException(
+              `Employee #${dto.assignedUserId} lacks required skill(s) for ${jc.operationCode}: ${missing.join(', ')}`,
+            );
+          }
+        }
       }
     }
 
@@ -393,7 +412,7 @@ export class AssemblyOperationsService {
       relations: ['order', 'productionUnit', 'template', 'stage', 'workstationEntity', 'assignee', 'assignedTeam'],
     });
     if (!jc) throw new NotFoundException(`Job card #${jobCardId} not found`);
-    const [statusHistory, assignmentHistory, workSessions, labourEntries] = await Promise.all([
+    const [statusHistory, assignmentHistory, workSessions, labourEntries, materialConsumptions] = await Promise.all([
       this.jcStatusRepo.find({ where: { jobCardId }, relations: ['changer'], order: { changedAt: 'DESC' } }),
       this.jcAssignRepo.find({
         where: { jobCardId },
@@ -402,8 +421,13 @@ export class AssemblyOperationsService {
       }),
       this.sessionRepo.find({ where: { jobCardId }, relations: ['user'], order: { startedAt: 'DESC' } }),
       this.labourRepo.find({ where: { jobCardId }, relations: ['user', 'approver'], order: { createdAt: 'DESC' } }),
+      this.consumptionRepo.find({
+        where: [{ jobCardId }, { orderId: jc.orderId }],
+        relations: ['componentItem', 'serial'],
+        order: { consumedAt: 'DESC' },
+      }),
     ]);
-    return { ...jc, statusHistory, assignmentHistory, workSessions, labourEntries };
+    return { ...jc, statusHistory, assignmentHistory, workSessions, labourEntries, materialConsumptions };
   }
 
   // =========================================================================
@@ -840,15 +864,43 @@ export class AssemblyOperationsService {
     };
   }
 
+  async getAllUnitsProgress(filters?: { orderId?: string; stageName?: string }) {
+    const qb = this.unitRepo
+      .createQueryBuilder('u')
+      .leftJoinAndSelect('u.order', 'order')
+      .leftJoinAndSelect('u.item', 'item')
+      .where('u.status <> :cancelled', { cancelled: ProductionUnitStatus.CANCELLED })
+      .orderBy('u.createdAt', 'DESC');
+    if (filters?.orderId) {
+      qb.andWhere('u.orderId = :orderId', { orderId: filters.orderId });
+    }
+    const units = await qb.take(100).getMany();
+    const results = [];
+    for (const u of units) {
+      const p = await this.getUnitProgress(u.productionUnitId);
+      if (filters?.stageName && !p.currentStage.toLowerCase().includes(filters.stageName.toLowerCase())) {
+        continue;
+      }
+      results.push(p);
+    }
+    return results;
+  }
+
   async getSupervisorDashboard(filters?: {
     orderId?: string;
     status?: string;
     workstation?: string;
     assignedUserId?: number;
+    assignedTeamId?: string;
+    vinNumber?: string;
+    itemId?: string;
+    stageId?: string;
+    plannedDate?: string;
   }) {
     const qb = this.jobCardRepo
       .createQueryBuilder('jc')
       .leftJoinAndSelect('jc.order', 'order')
+      .leftJoinAndSelect('order.item', 'item')
       .leftJoinAndSelect('jc.productionUnit', 'unit')
       .leftJoinAndSelect('jc.stage', 'stage')
       .leftJoinAndSelect('jc.assignee', 'assignee')
@@ -861,32 +913,72 @@ export class AssemblyOperationsService {
     if (filters?.status && filters.status !== 'ALL') qb.andWhere('jc.status = :st', { st: filters.status });
     if (filters?.workstation) qb.andWhere('jc.workstation ILIKE :ws', { ws: `%${filters.workstation}%` });
     if (filters?.assignedUserId) qb.andWhere('jc.assignedUserId = :uid', { uid: filters.assignedUserId });
+    if (filters?.assignedTeamId) qb.andWhere('jc.assignedTeamId = :tid', { tid: filters.assignedTeamId });
+    if (filters?.vinNumber) qb.andWhere('unit.vinNumber ILIKE :vin', { vin: `%${filters.vinNumber}%` });
+    if (filters?.itemId) qb.andWhere('order.itemId = :itemId', { itemId: filters.itemId });
+    if (filters?.stageId) qb.andWhere('jc.stageId = :stageId', { stageId: filters.stageId });
+    if (filters?.plannedDate) {
+      qb.andWhere('jc.plannedStartDate <= :pd AND jc.plannedEndDate >= :pd', { pd: filters.plannedDate });
+    }
 
     const cards = await qb.getMany();
     const today = new Date().toISOString().slice(0, 10);
+    const todayMs = new Date(today).getTime();
+    const completedSet = new Set(cards.filter((c) => c.status === JobCardStatus.COMPLETED).map((c) => c.jobCardId));
 
-    const unassigned = cards.filter((c) => c.status === JobCardStatus.PENDING);
-    const onHold = cards.filter((c) => c.status === JobCardStatus.ON_HOLD);
-    const returnedForCorrection = cards.filter((c) => c.status === JobCardStatus.RETURNED_FOR_CORRECTION);
-    const delayed = cards.filter(
-      (c) =>
+    const enrichedCards = cards.map((c) => {
+      const isOverdue =
         ![JobCardStatus.COMPLETED, JobCardStatus.CANCELLED].includes(c.status) &&
-        c.plannedEndDate &&
-        c.plannedEndDate < today,
-    );
+        Boolean(c.plannedEndDate && c.plannedEndDate < today);
+      const delayDays = isOverdue && c.plannedEndDate
+        ? Math.max(1, Math.round((todayMs - new Date(c.plannedEndDate).getTime()) / 86400000))
+        : 0;
+      const prereqs = c.prerequisiteJobCardIds || [];
+      const waitingForPrereq =
+        c.status !== JobCardStatus.COMPLETED &&
+        prereqs.some((pid) => !completedSet.has(String(pid)));
+      return { ...c, delayDays, waitingForPrereq };
+    });
+
+    const unassigned = enrichedCards.filter((c) => c.status === JobCardStatus.PENDING);
+    const onHold = enrichedCards.filter((c) => c.status === JobCardStatus.ON_HOLD);
+    const returnedForCorrection = enrichedCards.filter((c) => c.status === JobCardStatus.RETURNED_FOR_CORRECTION);
+    const delayed = enrichedCards.filter((c) => c.delayDays > 0);
+    const waitingPrereq = enrichedCards.filter((c) => c.waitingForPrereq);
+
+    // Workstation & Employee workload summaries
+    const wsMap = new Map<string, { workstation: string; active: number; completed: number; delayed: number }>();
+    const empMap = new Map<string, { employee: string; active: number; completed: number }>();
+    for (const c of enrichedCards) {
+      const wsKey = c.workstation || 'Unassigned';
+      const wsRow = wsMap.get(wsKey) || { workstation: wsKey, active: 0, completed: 0, delayed: 0 };
+      if (c.status === JobCardStatus.COMPLETED) wsRow.completed += 1;
+      else wsRow.active += 1;
+      if (c.delayDays > 0) wsRow.delayed += 1;
+      wsMap.set(wsKey, wsRow);
+
+      const empKey = c.assignee?.fullName || c.assignedTeam?.teamName || 'Unassigned';
+      const empRow = empMap.get(empKey) || { employee: empKey, active: 0, completed: 0 };
+      if (c.status === JobCardStatus.COMPLETED) empRow.completed += 1;
+      else empRow.active += 1;
+      empMap.set(empKey, empRow);
+    }
 
     return {
       summary: {
-        totalActive: cards.filter((c) => c.status !== JobCardStatus.COMPLETED).length,
+        totalActive: enrichedCards.filter((c) => c.status !== JobCardStatus.COMPLETED).length,
         unassigned: unassigned.length,
-        inProgress: cards.filter((c) => c.status === JobCardStatus.IN_PROGRESS).length,
+        inProgress: enrichedCards.filter((c) => c.status === JobCardStatus.IN_PROGRESS).length,
         onHold: onHold.length,
         returnedForCorrection: returnedForCorrection.length,
         delayed: delayed.length,
-        completed: cards.filter((c) => c.status === JobCardStatus.COMPLETED).length,
+        waitingForPrereq: waitingPrereq.length,
+        completed: enrichedCards.filter((c) => c.status === JobCardStatus.COMPLETED).length,
       },
+      workstationSummary: Array.from(wsMap.values()),
+      employeeWorkload: Array.from(empMap.values()),
       delayedJobCards: delayed,
-      jobCards: cards,
+      jobCards: enrichedCards,
     };
   }
 
@@ -904,6 +996,7 @@ export class AssemblyOperationsService {
       }),
       this.consumptionRepo.find({
         where: { orderId: unit?.orderId },
+        relations: ['componentItem', 'serial'],
         order: { consumedAt: 'DESC' },
       }),
     ]);

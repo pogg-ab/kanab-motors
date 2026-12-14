@@ -7,27 +7,28 @@ import {
   Body,
   Query,
   Request,
-  UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { PositiveBigIntIdPipe } from '../../common/pipes/positive-bigint-id.pipe';
 import { MaterialExecutionService } from './services/material-execution.service';
 import { ReturnCondition } from './entities/material-return.entity';
 import { MaterialLossCategory } from './entities/material-loss.entity';
 
 @Controller('production/wp3')
-@UseGuards(AuthGuard('jwt'))
+@RequirePermissions('PRODUCTION_ORDERS_VIEW', 'INVENTORY_VIEW')
 export class MaterialExecutionController {
   constructor(private readonly service: MaterialExecutionService) {}
 
   // 2.1 Requirements & Supplementary Materials
   @Get('orders/:orderId/materials-summary')
-  getOrderMaterialSummary(@Param('orderId') orderId: string) {
+  getOrderMaterialSummary(@Param('orderId', PositiveBigIntIdPipe) orderId: string) {
     return this.service.getOrderMaterialSummary(orderId);
   }
 
   @Post('orders/:orderId/supplementary-materials')
+  @RequirePermissions('PRODUCTION_ORDERS_CREATE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   addSupplementaryMaterial(
-    @Param('orderId') orderId: string,
+    @Param('orderId', PositiveBigIntIdPipe) orderId: string,
     @Body()
     dto: {
       componentItemId: string;
@@ -47,8 +48,9 @@ export class MaterialExecutionController {
   }
 
   @Post('orders/:orderId/reserve')
+  @RequirePermissions('PRODUCTION_ORDERS_RELEASE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   reserveMaterialAtomic(
-    @Param('orderId') orderId: string,
+    @Param('orderId', PositiveBigIntIdPipe) orderId: string,
     @Body()
     dto: {
       componentItemId: string;
@@ -72,6 +74,7 @@ export class MaterialExecutionController {
   }
 
   @Post('picking-lists')
+  @RequirePermissions('PRODUCTION_ORDERS_RELEASE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   generatePickingList(
     @Body()
     dto: {
@@ -91,8 +94,9 @@ export class MaterialExecutionController {
   }
 
   @Patch('picking-lists/:id/pick')
+  @RequirePermissions('INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   updatePickingProgress(
-    @Param('id') id: string,
+    @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: { lines: Array<{ pickingLineId: string; pickedQuantity: number }> },
     @Request() req: any,
   ) {
@@ -100,8 +104,9 @@ export class MaterialExecutionController {
   }
 
   @Post('picking-lists/:id/cancel')
+  @RequirePermissions('PRODUCTION_ORDERS_RELEASE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   cancelPickingList(
-    @Param('id') id: string,
+    @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: { reason: string },
     @Request() req: any,
   ) {
@@ -115,6 +120,7 @@ export class MaterialExecutionController {
   }
 
   @Post('issues')
+  @RequirePermissions('INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   issueMaterials(
     @Body()
     dto: {
@@ -142,8 +148,9 @@ export class MaterialExecutionController {
   }
 
   @Post('issues/:id/reverse')
+  @RequirePermissions('INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   reverseMaterialIssue(
-    @Param('id') id: string,
+    @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: { reason: string },
     @Request() req: any,
   ) {
@@ -157,6 +164,7 @@ export class MaterialExecutionController {
   }
 
   @Post('satellite-stores')
+  @RequirePermissions('WAREHOUSES_MANAGE', 'INVENTORY_MANAGE')
   upsertSatelliteStore(@Body() dto: any) {
     return this.service.upsertSatelliteStore(dto);
   }
@@ -172,13 +180,15 @@ export class MaterialExecutionController {
   }
 
   @Post('line-transfers')
+  @RequirePermissions('INVENTORY_TRANSFER', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   createLineTransfer(@Body() dto: any, @Request() req: any) {
     return this.service.createLineTransfer(dto, req.user.userId);
   }
 
   @Patch('line-transfers/:id/advance')
+  @RequirePermissions('INVENTORY_TRANSFER', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   advanceLineTransfer(
-    @Param('id') id: string,
+    @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: any,
     @Request() req: any,
   ) {
@@ -192,13 +202,15 @@ export class MaterialExecutionController {
   }
 
   @Post('tools/issue')
+  @RequirePermissions('JOB_CARDS_MANAGE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   issueTool(@Body() dto: any, @Request() req: any) {
     return this.service.issueTool(dto, req.user.userId);
   }
 
   @Post('tools/:id/return')
+  @RequirePermissions('JOB_CARDS_MANAGE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   returnTool(
-    @Param('id') id: string,
+    @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: { returnCondition: string; remarks?: string },
     @Request() req: any,
   ) {
@@ -212,13 +224,15 @@ export class MaterialExecutionController {
   }
 
   @Post('consumptions')
+  @RequirePermissions('JOB_CARDS_MANAGE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   recordConsumption(@Body() dto: any, @Request() req: any) {
     return this.service.recordConsumption(dto, req.user.userId);
   }
 
   @Post('consumptions/:id/reverse')
+  @RequirePermissions('INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   reverseConsumption(
-    @Param('id') id: string,
+    @Param('id', PositiveBigIntIdPipe) id: string,
     @Body() dto: { reason: string },
     @Request() req: any,
   ) {
@@ -232,6 +246,7 @@ export class MaterialExecutionController {
   }
 
   @Post('returns')
+  @RequirePermissions('INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
   returnUnusedMaterials(
     @Body()
     dto: {
@@ -258,6 +273,7 @@ export class MaterialExecutionController {
   }
 
   @Post('losses')
+  @RequirePermissions('INVENTORY_MANAGE', 'WAREHOUSES_MANAGE', 'JOB_CARDS_MANAGE')
   reportMaterialLoss(
     @Body()
     dto: {
@@ -279,7 +295,8 @@ export class MaterialExecutionController {
   }
 
   @Post('losses/:id/approve-writeoff')
-  approveMaterialWriteOff(@Param('id') id: string, @Request() req: any) {
+  @RequirePermissions('PRODUCTION_ORDERS_APPROVE', 'INVENTORY_MANAGE', 'WAREHOUSES_MANAGE')
+  approveMaterialWriteOff(@Param('id', PositiveBigIntIdPipe) id: string, @Request() req: any) {
     return this.service.approveMaterialWriteOff(id, req.user.userId);
   }
 

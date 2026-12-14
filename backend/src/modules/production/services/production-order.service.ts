@@ -813,6 +813,7 @@ export class ProductionOrderService {
   async createOperationTemplate(
     dto: {
       itemId?: string;
+      stageId?: string;
       operationCode: string;
       operationName: string;
       sequenceNo: number;
@@ -825,15 +826,30 @@ export class ProductionOrderService {
       isMandatory?: boolean;
       isQualityCheckpoint?: boolean;
       trackingMode?: 'UNIT' | 'ORDER';
+      version?: string;
+      status?: string;
+      effectiveFrom?: string;
+      effectiveTo?: string;
+      prerequisiteTemplateIds?: string[];
+      requiredSkills?: string[];
+      stageWeight?: number;
+      checklistItems?: Array<{ code: string; label: string; required?: boolean }>;
     },
     userId: number,
   ) {
     const tpl = this.templateRepo.create({
       ...dto,
+      stageId: dto.stageId || undefined,
       expectedDurationMinutes: dto.expectedDurationMinutes || 30,
       isMandatory: dto.isMandatory !== false,
       isQualityCheckpoint: Boolean(dto.isQualityCheckpoint),
       trackingMode: dto.trackingMode || 'UNIT',
+      version: dto.version || '1.0',
+      status: dto.status || 'APPROVED',
+      stageWeight: dto.stageWeight || 1,
+      prerequisiteTemplateIds: dto.prerequisiteTemplateIds || [],
+      requiredSkills: dto.requiredSkills || [],
+      checklistItems: dto.checklistItems || [],
       createdBy: userId,
     });
     return this.templateRepo.save(tpl);

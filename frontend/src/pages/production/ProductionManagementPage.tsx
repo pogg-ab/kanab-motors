@@ -156,16 +156,29 @@ export const ProductionManagementPage: React.FC = () => {
     remarks: '',
   });
 
-  // Create Operation Template Modal
+  // Create / Edit Operation Template Modal + Sequence View
+  const [stages, setStages] = useState<any[]>([]);
   const [showTplModal, setShowTplModal] = useState(false);
+  const [editingTplId, setEditingTplId] = useState<string | null>(null);
+  const [showSequenceModal, setShowSequenceModal] = useState(false);
+  const [sequenceData, setSequenceData] = useState<any>(null);
   const [tplForm, setTplForm] = useState({
     itemId: '',
+    stageId: '',
     operationCode: '',
     operationName: '',
     sequenceNo: 10,
     expectedDurationMinutes: 30,
     workstation: 'Station 1',
     responsibleDepartment: 'Assembly',
+    version: '1.0',
+    status: 'APPROVED',
+    effectiveFrom: '',
+    effectiveTo: '',
+    stageWeight: 1,
+    prerequisiteTemplateIds: [] as string[],
+    requiredSkillsText: '',
+    checklistText: '',
     isMandatory: true,
     isQualityCheckpoint: false,
     trackingMode: 'UNIT',
@@ -193,6 +206,7 @@ export const ProductionManagementPage: React.FC = () => {
         hasPermission('JOB_CARDS_VIEW') ? api.getOperationTemplates() : Promise.resolve([]),
         hasPermission('PRODUCTS_VIEW') ? api.getItems({ limit: 500 }) : Promise.resolve({ items: [] }),
         hasPermission('WAREHOUSES_MANAGE') ? api.getCkdSkdWarehouses() : Promise.resolve([]),
+        hasPermission('JOB_CARDS_VIEW') ? api.getAssemblyStages() : Promise.resolve([]),
       ]);
 
       const failures: string[] = [];
@@ -217,6 +231,7 @@ export const ProductionManagementPage: React.FC = () => {
       applyResult(results[5], 'Operation templates', setTemplates);
       applyResult(results[6], 'Products', (value) => setProducts((value as any)?.items || []));
       applyResult(results[7], 'Warehouses', setWarehouses);
+      applyResult(results[8], 'Assembly stages', setStages);
 
       setErr(failures.length ? `Some sections could not load. ${failures.join(' | ')}` : null);
     } catch (e) {
@@ -462,18 +477,107 @@ export const ProductionManagementPage: React.FC = () => {
     }
   };
 
+  const openNewTplModal = () => {
+    setModalError(null);
+    setEditingTplId(null);
+    setTplForm({
+      itemId: '',
+      stageId: '',
+      operationCode: '',
+      operationName: '',
+      sequenceNo: 10,
+      expectedDurationMinutes: 30,
+      workstation: 'Station 1',
+      responsibleDepartment: 'Assembly',
+      version: '1.0',
+      status: 'APPROVED',
+      effectiveFrom: '',
+      effectiveTo: '',
+      stageWeight: 1,
+      prerequisiteTemplateIds: [],
+      requiredSkillsText: '',
+      checklistText: '',
+      isMandatory: true,
+      isQualityCheckpoint: false,
+      trackingMode: 'UNIT',
+    });
+    setShowTplModal(true);
+  };
+
+  const openEditTplModal = (t: any) => {
+    setModalError(null);
+    setEditingTplId(t.templateId);
+    setTplForm({
+      itemId: t.itemId ? String(t.itemId) : '',
+      stageId: t.stageId ? String(t.stageId) : '',
+      operationCode: t.operationCode || '',
+      operationName: t.operationName || '',
+      sequenceNo: t.sequenceNo || 10,
+      expectedDurationMinutes: t.expectedDurationMinutes || 30,
+      workstation: t.workstation || '',
+      responsibleDepartment: t.responsibleDepartment || '',
+      version: t.version || '1.0',
+      status: t.status || 'APPROVED',
+      effectiveFrom: t.effectiveFrom || '',
+      effectiveTo: t.effectiveTo || '',
+      stageWeight: Number(t.stageWeight || 1),
+      prerequisiteTemplateIds: (t.prerequisiteTemplateIds || []).map(String),
+      requiredSkillsText: (t.requiredSkills || []).join(', '),
+      checklistText: (t.checklistItems || []).map((c: any) => `${c.code}:${c.label}`).join('\n'),
+      isMandatory: Boolean(t.isMandatory),
+      isQualityCheckpoint: Boolean(t.isQualityCheckpoint),
+      trackingMode: t.trackingMode || 'UNIT',
+    });
+    setShowTplModal(true);
+  };
+
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     setModalError(null);
-    try {
-      await api.createOperationTemplate({
-        ...tplForm,
-        itemId: tplForm.itemId || undefined,
-        sequenceNo: Number(tplForm.sequenceNo),
-        expectedDurationMinutes: Number(tplForm.expectedDurationMinutes),
+    const requiredSkills = tplForm.requiredSkillsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const checklistItems = tplForm.checklistText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line, i) => {
+        const [code, ...rest] = line.split(':');
+        return rest.length > 0
+          ? { code: code.trim(), label: rest.join(':').trim(), required: true }
+          : { code: `CHK-${i + 1}`, label: code.trim(), required: true };
       });
+    const payload = {
+      itemId: tplForm.itemId || undefined,
+      stageId: tplForm.stageId || undefined,
+      operationCode: tplForm.operationCode,
+      operationName: tplForm.operationName,
+      sequenceNo: Number(tplForm.sequenceNo),
+      expectedDurationMinutes: Number(tplForm.expectedDurationMinutes),
+      workstation: tplForm.workstation || undefined,
+      responsibleDepartment: tplForm.responsibleDepartment || undefined,
+      version: tplForm.version || '1.0',
+      status: tplForm.status || 'APPROVED',
+      effectiveFrom: tplForm.effectiveFrom || undefined,
+      effectiveTo: tplForm.effectiveTo || undefined,
+      stageWeight: Number(tplForm.stageWeight || 1),
+      prerequisiteTemplateIds: tplForm.prerequisiteTemplateIds,
+      requiredSkills,
+      checklistItems,
+      isMandatory: tplForm.isMandatory,
+      isQualityCheckpoint: tplForm.isQualityCheckpoint,
+      trackingMode: tplForm.trackingMode,
+    };
+    try {
+      if (editingTplId) {
+        await api.updateOperationTemplate(editingTplId, payload);
+        setMsg('Operation template updated.');
+      } else {
+        await api.createOperationTemplate(payload);
+        setMsg('Operation template saved.');
+      }
       setShowTplModal(false);
-      setMsg('Operation template saved.');
       await loadAll();
     } catch (e) {
       setModalError(formatApiError(e));
@@ -975,44 +1079,92 @@ export const ProductionManagementPage: React.FC = () => {
       {/* TAB 5: OPERATION TEMPLATES */}
       {activeTab === 'templates' && (
         <div className="card" style={{ padding: '1.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
             <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>Assembly Operation Templates</h3>
-            <button className="btn btn-cyan btn-sm" onClick={() => { setModalError(null); setShowTplModal(true); }}>
-              <Plus size={14} /> Add Operation Template
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={async () => {
+                  try {
+                    setSequenceData(await api.getAssemblySequence());
+                    setShowSequenceModal(true);
+                  } catch (ex) { setErr(formatApiError(ex)); }
+                }}
+              >
+                <GitBranch size={14} /> Sequence View
+              </button>
+              <button className="btn btn-cyan btn-sm" onClick={openNewTplModal}>
+                <Plus size={14} /> Add Operation Template
+              </button>
+            </div>
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table className="table">
               <thead>
                 <tr>
                   <th>Seq</th>
-                  <th>Code</th>
+                  <th>Code / Ver</th>
                   <th>Operation Name</th>
+                  <th>Stage</th>
                   <th>Vehicle Model</th>
                   <th>Workstation</th>
-                  <th>Duration (min)</th>
-                  <th>Tracking</th>
-                  <th>Flags</th>
+                  <th>Duration / Wt</th>
+                  <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {templates.map((t: any) => (
                   <tr key={t.templateId}>
                     <td>{t.sequenceNo}</td>
-                    <td><strong>{t.operationCode}</strong></td>
-                    <td>{t.operationName}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <strong>{t.operationCode}</strong> <span className="badge badge-indigo">v{t.version || '1.0'}</span>
+                    </td>
+                    <td>
+                      {t.operationName}
+                      <div style={{ marginTop: '0.2rem' }}>
+                        {t.isMandatory && <span className="badge badge-cyan" style={{ marginRight: '0.25rem' }}>Mandatory</span>}
+                        {t.isQualityCheckpoint && <span className="badge badge-amber" style={{ marginRight: '0.25rem' }}>QC Gate</span>}
+                        <span className="badge badge-indigo">{t.trackingMode}</span>
+                      </div>
+                    </td>
+                    <td>{t.stageId ? (stages.find((s) => String(s.stageId) === String(t.stageId))?.stageName || `Stage #${t.stageId}`) : '—'}</td>
                     <td>{t.item ? `${t.item.itemCode} — ${t.item.itemName}` : 'All Models (Default)'}</td>
                     <td>{t.workstation || '—'}</td>
-                    <td>{t.expectedDurationMinutes}</td>
-                    <td><span className="badge badge-indigo">{t.trackingMode}</span></td>
+                    <td>{t.expectedDurationMinutes}m · wt {t.stageWeight || 1}</td>
                     <td>
-                      {t.isMandatory && <span className="badge badge-cyan">Mandatory</span>}{' '}
-                      {t.isQualityCheckpoint && <span className="badge badge-amber">QC Gate</span>}
+                      <span className={`badge ${t.status === 'APPROVED' ? 'badge-emerald' : t.status === 'DRAFT' ? 'badge-amber' : 'badge-indigo'}`}>
+                        {t.status || 'APPROVED'}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => openEditTplModal(t)}>
+                          <Edit3 size={13} /> Edit
+                        </button>
+                        {t.status === 'DRAFT' && (
+                          <button
+                            className="btn btn-emerald btn-sm"
+                            onClick={() => runAction(() => api.approveOperationTemplate(t.templateId), `Template ${t.operationCode} approved.`)}
+                          >
+                            Approve
+                          </button>
+                        )}
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            const v = window.prompt('New template version (e.g. 2.0):', `${parseFloat(t.version || '1.0') + 1}.0`);
+                            if (v) runAction(() => api.cloneOperationTemplate(t.templateId, v), `Cloned ${t.operationCode} to v${v} (DRAFT).`);
+                          }}
+                        >
+                          <Copy size={13} /> Clone
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
                 {templates.length === 0 && (
-                  <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No operation templates configured yet</td></tr>
+                  <tr><td colSpan={9} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No operation templates configured yet</td></tr>
                 )}
               </tbody>
             </table>
@@ -1553,39 +1705,46 @@ export const ProductionManagementPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: CREATE OPERATION TEMPLATE */}
+      {/* MODAL: CREATE / EDIT OPERATION TEMPLATE */}
       {showTplModal && (
         <div className="modal-backdrop">
-          <div className="modal-content" style={{ maxWidth: '640px', width: '95%' }}>
+          <div className="modal-content" style={{ maxWidth: '780px', width: '95%' }}>
             <div className="modal-header">
-              <h3 style={{ margin: 0 }}>Create Assembly Operation Template</h3>
+              <h3 style={{ margin: 0 }}>{editingTplId ? 'Edit Assembly Operation Template' : 'Create Assembly Operation Template'}</h3>
               <button className="btn btn-secondary btn-sm" onClick={() => setShowTplModal(false)}><X size={15} /></button>
             </div>
             <form onSubmit={handleCreateTemplate}>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 {modalError && <div style={errorBannerStyle}><AlertTriangle size={15} /><span>{modalError}</span></div>}
-                <div>
-                  <label className="form-label">Vehicle Model (Optional)</label>
-                  <select className="input" value={tplForm.itemId} onChange={(e) => setTplForm({ ...tplForm, itemId: e.target.value })}>
-                    <option value="">All Vehicle Models (Default Template)</option>
-                    {vehicleProducts.map((p) => <option key={p.itemId} value={p.itemId}>{p.itemCode} — {p.itemName}</option>)}
-                  </select>
-                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                   <div>
-                    <label className="form-label">Operation Code</label>
+                    <label className="form-label">Vehicle Model (Optional)</label>
+                    <select className="input" value={tplForm.itemId} onChange={(e) => setTplForm({ ...tplForm, itemId: e.target.value })}>
+                      <option value="">All Vehicle Models (Default)</option>
+                      {vehicleProducts.map((p) => <option key={p.itemId} value={p.itemId}>{p.itemCode} — {p.itemName}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Assembly Stage</label>
+                    <select className="input" value={tplForm.stageId} onChange={(e) => setTplForm({ ...tplForm, stageId: e.target.value })}>
+                      <option value="">-- Optional Stage --</option>
+                      {stages.map((s) => <option key={s.stageId} value={s.stageId}>{s.sequenceNo}. {s.stageName}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Operation Code *</label>
                     <input className="input" required placeholder="e.g. OP-10" value={tplForm.operationCode} onChange={(e) => setTplForm({ ...tplForm, operationCode: e.target.value })} />
                   </div>
                   <div>
-                    <label className="form-label">Operation Name</label>
+                    <label className="form-label">Operation Name *</label>
                     <input className="input" required placeholder="e.g. Chassis & Motor Mount" value={tplForm.operationName} onChange={(e) => setTplForm({ ...tplForm, operationName: e.target.value })} />
                   </div>
                   <div>
-                    <label className="form-label">Sequence #</label>
+                    <label className="form-label">Sequence # *</label>
                     <input type="number" min={1} className="input" required value={tplForm.sequenceNo} onChange={(e) => setTplForm({ ...tplForm, sequenceNo: Number(e.target.value) })} />
                   </div>
                   <div>
-                    <label className="form-label">Expected Duration (min)</label>
+                    <label className="form-label">Expected Duration (min) *</label>
                     <input type="number" min={1} className="input" required value={tplForm.expectedDurationMinutes} onChange={(e) => setTplForm({ ...tplForm, expectedDurationMinutes: Number(e.target.value) })} />
                   </div>
                   <div>
@@ -1599,6 +1758,59 @@ export const ProductionManagementPage: React.FC = () => {
                       <option value="ORDER">ORDER (Shared Batch)</option>
                     </select>
                   </div>
+                  <div>
+                    <label className="form-label">Version &amp; Status</label>
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      <input className="input" value={tplForm.version} onChange={(e) => setTplForm({ ...tplForm, version: e.target.value })} placeholder="1.0" />
+                      <select className="input" value={tplForm.status} onChange={(e) => setTplForm({ ...tplForm, status: e.target.value })}>
+                        <option value="DRAFT">DRAFT</option>
+                        <option value="APPROVED">APPROVED</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="form-label">Stage Weight</label>
+                    <input type="number" min={0.1} step="0.1" className="input" value={tplForm.stageWeight} onChange={(e) => setTplForm({ ...tplForm, stageWeight: Number(e.target.value) })} />
+                  </div>
+                  <div>
+                    <label className="form-label">Effective From</label>
+                    <input type="date" className="input" value={tplForm.effectiveFrom} onChange={(e) => setTplForm({ ...tplForm, effectiveFrom: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="form-label">Effective To</label>
+                    <input type="date" className="input" value={tplForm.effectiveTo} onChange={(e) => setTplForm({ ...tplForm, effectiveTo: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <label className="form-label">Required Skills (comma-separated)</label>
+                  <input className="input" placeholder="e.g. HIGH_VOLTAGE, TORQUE_CERTIFIED" value={tplForm.requiredSkillsText} onChange={(e) => setTplForm({ ...tplForm, requiredSkillsText: e.target.value })} />
+                </div>
+                <div>
+                  <label className="form-label">Prerequisite Operations (Ctrl/Cmd+Click to select)</label>
+                  <select
+                    multiple
+                    className="input"
+                    style={{ height: '72px' }}
+                    value={tplForm.prerequisiteTemplateIds}
+                    onChange={(e) =>
+                      setTplForm({
+                        ...tplForm,
+                        prerequisiteTemplateIds: Array.from(e.target.selectedOptions).map((o) => o.value),
+                      })
+                    }
+                  >
+                    {templates
+                      .filter((x) => String(x.templateId) !== String(editingTplId || ''))
+                      .map((x) => (
+                        <option key={x.templateId} value={x.templateId}>
+                          #{x.sequenceNo} {x.operationCode} — {x.operationName}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">Checklist Items (one per line, e.g. CHK-1:Verify motor torque)</label>
+                  <textarea className="input" rows={2} value={tplForm.checklistText} onChange={(e) => setTplForm({ ...tplForm, checklistText: e.target.value })} />
                 </div>
                 <div style={{ display: 'flex', gap: '1.25rem', paddingTop: '0.25rem' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem' }}>
@@ -1611,9 +1823,61 @@ export const ProductionManagementPage: React.FC = () => {
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowTplModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-cyan">Save Template</button>
+                <button type="submit" className="btn btn-cyan">{editingTplId ? 'Update Template' : 'Save Template'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: OPERATION SEQUENCE VIEW */}
+      {showSequenceModal && sequenceData && (
+        <div className="modal-backdrop">
+          <div className="modal-content" style={{ maxWidth: '880px', width: '95vw' }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0 }}>Assembly Stage &amp; Operation Sequence</h3>
+              <button className="btn btn-secondary btn-sm" onClick={() => setShowSequenceModal(false)}><X size={15} /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'grid', gap: '0.85rem' }}>
+              {(sequenceData.stages || []).map((stg: any) => {
+                const ops = (sequenceData.templates || []).filter((t: any) => String(t.stageId) === String(stg.stageId));
+                return (
+                  <div key={stg.stageId} className="card" style={{ padding: '0.9rem' }}>
+                    <div style={{ fontWeight: 700, marginBottom: '0.4rem' }}>
+                      Stage {stg.sequenceNo}: {stg.stageCode} — {stg.stageName}
+                    </div>
+                    {ops.length === 0 ? (
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No operations linked to this stage</div>
+                    ) : (
+                      <div style={{ display: 'grid', gap: '0.35rem' }}>
+                        {ops.map((op: any) => (
+                          <div key={op.templateId} style={{ fontSize: '0.82rem', display: 'flex', justifyContent: 'space-between' }}>
+                            <span>
+                              <strong>#{op.sequenceNo} {op.operationCode}</strong> — {op.operationName} ({op.expectedDurationMinutes}m)
+                            </span>
+                            <span className="badge badge-cyan">{op.workstation || 'Any Station'}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="card" style={{ padding: '0.9rem' }}>
+                <div style={{ fontWeight: 700, marginBottom: '0.4rem' }}>Unstaged / General Operations</div>
+                {(sequenceData.templates || [])
+                  .filter((t: any) => !t.stageId)
+                  .map((op: any) => (
+                    <div key={op.templateId} style={{ fontSize: '0.82rem', display: 'flex', justifyContent: 'space-between', padding: '0.2rem 0' }}>
+                      <span><strong>#{op.sequenceNo} {op.operationCode}</strong> — {op.operationName}</span>
+                      <span className="badge badge-indigo">{op.workstation || 'Any Station'}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setShowSequenceModal(false)}>Close</button>
+            </div>
           </div>
         </div>
       )}

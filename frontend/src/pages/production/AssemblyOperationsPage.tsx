@@ -14,11 +14,16 @@ import {
   RotateCcw,
   Users,
   Eye,
+  CarFront,
+  Download,
+  Paperclip,
+  Edit3,
 } from 'lucide-react';
 import { api, ProductItem } from '../../api/client';
 import { formatApiError } from '../../utils/error';
+import { EntityAttachmentsModal } from '../../components/EntityAttachmentsModal';
 
-type TabKey = 'supervisor' | 'stages' | 'workstations' | 'labour';
+type TabKey = 'supervisor' | 'vehicles' | 'stages' | 'workstations' | 'labour';
 
 const errorBannerStyle: React.CSSProperties = {
   background: 'rgba(239, 68, 68, 0.12)',
@@ -54,14 +59,29 @@ export const AssemblyOperationsPage: React.FC = () => {
   const [msg, setMsg] = useState<string | null>(null);
 
   const [dashboard, setDashboard] = useState<any>(null);
+  const [unitsProgress, setUnitsProgress] = useState<any[]>([]);
   const [stages, setStages] = useState<any[]>([]);
   const [workstations, setWorkstations] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [labourEntries, setLabourEntries] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [serials, setSerials] = useState<any[]>([]);
 
-  const [jcFilters, setJcFilters] = useState({ status: 'ALL', workstation: '', assignedUserId: '' });
+  const [jcFilters, setJcFilters] = useState({
+    orderId: '',
+    status: 'ALL',
+    workstation: '',
+    assignedUserId: '',
+    assignedTeamId: '',
+    vinNumber: '',
+    itemId: '',
+    stageId: '',
+    plannedDate: '',
+  });
+  const [unitFilters, setUnitFilters] = useState({ orderId: '', stageName: '' });
   const [labourFilter, setLabourFilter] = useState('ALL');
 
   // Job Card Execution Modal
@@ -72,6 +92,7 @@ export const AssemblyOperationsPage: React.FC = () => {
     completionComments: '',
     issuesEncountered: '',
     actualDurationMinutes: '',
+    installedSerialIds: [] as string[],
   });
   const [checklistState, setChecklistState] = useState<Record<string, boolean>>({});
   const [labourForm, setLabourForm] = useState({
@@ -82,6 +103,14 @@ export const AssemblyOperationsPage: React.FC = () => {
     activityType: 'ASSEMBLY',
     remarks: '',
   });
+  const [correctingSession, setCorrectingSession] = useState<any>(null);
+  const [sessionCorrectionForm, setSessionCorrectionForm] = useState({
+    startedAt: '',
+    endedAt: '',
+    activeMinutes: 0,
+    correctionReason: '',
+  });
+  const [jcAttachmentId, setJcAttachmentId] = useState<string | null>(null);
 
   // Create Modals
   const [showStageModal, setShowStageModal] = useState(false);
@@ -95,6 +124,8 @@ export const AssemblyOperationsPage: React.FC = () => {
   });
 
   const [showWsModal, setShowWsModal] = useState(false);
+  const [editingWsId, setEditingWsId] = useState<string | null>(null);
+  const [wsWorkloadModal, setWsWorkloadModal] = useState<any>(null);
   const [wsForm, setWsForm] = useState({
     workstationCode: '',
     workstationName: '',
@@ -102,7 +133,11 @@ export const AssemblyOperationsPage: React.FC = () => {
     stageId: '',
     workstationType: 'ASSEMBLY_BAY',
     physicalLocation: '',
+    warehouseId: '',
+    supervisorUserId: '',
     capacity: 1,
+    operationCodesText: '',
+    applicableItemIds: [] as string[],
   });
 
   const [showTeamModal, setShowTeamModal] = useState(false);
@@ -114,32 +149,49 @@ export const AssemblyOperationsPage: React.FC = () => {
   });
 
   const [addMemberTeamId, setAddMemberTeamId] = useState<string | null>(null);
-  const [memberForm, setMemberForm] = useState({ userId: '', roleInTeam: 'TECHNICIAN', hourlyRate: 0 });
+  const [memberForm, setMemberForm] = useState({ userId: '', roleInTeam: 'TECHNICIAN', hourlyRate: 0, skillsText: '' });
 
   const loadAll = async () => {
     setLoading(true);
     setErr(null);
     try {
-      const [dash, stg, ws, tm, lab, usr, prods] = await Promise.all([
+      const [dash, uProg, stg, ws, tm, lab, usr, prods, ords, whs, sers] = await Promise.all([
         api.getAssemblySupervisorDashboard({
+          orderId: jcFilters.orderId || undefined,
           status: jcFilters.status,
           workstation: jcFilters.workstation || undefined,
           assignedUserId: jcFilters.assignedUserId ? Number(jcFilters.assignedUserId) : undefined,
+          assignedTeamId: jcFilters.assignedTeamId || undefined,
+          vinNumber: jcFilters.vinNumber || undefined,
+          itemId: jcFilters.itemId || undefined,
+          stageId: jcFilters.stageId || undefined,
+          plannedDate: jcFilters.plannedDate || undefined,
         }),
+        api.getAllUnitsProgress({
+          orderId: unitFilters.orderId || undefined,
+          stageName: unitFilters.stageName || undefined,
+        }).catch(() => []),
         api.getAssemblyStages(),
         api.getWorkstations(),
         api.getAssemblyTeams(),
         api.getLabourEntries({ approvalStatus: labourFilter }),
         api.getUsers().catch(() => []),
         api.getItems({ limit: 500 }).catch(() => ({ items: [] })),
+        api.getProductionOrders().catch(() => []),
+        api.getCkdSkdWarehouses().catch(() => []),
+        api.getCkdSkdSerials().catch(() => []),
       ]);
       setDashboard(dash);
+      setUnitsProgress(uProg || []);
       setStages(stg);
       setWorkstations(ws);
       setTeams(tm);
       setLabourEntries(lab);
       setUsers(Array.isArray(usr) ? usr : (usr as any)?.users || []);
       setProducts((prods as any)?.items || []);
+      setOrders(ords || []);
+      setWarehouses(whs || []);
+      setSerials(sers || []);
     } catch (e) {
       setErr(formatApiError(e));
     } finally {
@@ -149,7 +201,20 @@ export const AssemblyOperationsPage: React.FC = () => {
 
   useEffect(() => {
     loadAll();
-  }, [jcFilters.status, jcFilters.workstation, jcFilters.assignedUserId, labourFilter]);
+  }, [
+    jcFilters.orderId,
+    jcFilters.status,
+    jcFilters.workstation,
+    jcFilters.assignedUserId,
+    jcFilters.assignedTeamId,
+    jcFilters.vinNumber,
+    jcFilters.itemId,
+    jcFilters.stageId,
+    jcFilters.plannedDate,
+    unitFilters.orderId,
+    unitFilters.stageName,
+    labourFilter,
+  ]);
 
   const vehicleProducts = products.filter((p: any) => (p.itemType || 'VEHICLE') === 'VEHICLE' && p.isActive);
 
@@ -170,7 +235,13 @@ export const AssemblyOperationsPage: React.FC = () => {
         initChecklist[item.code] = Boolean(existing?.checked);
       }
       setChecklistState(initChecklist);
-      setJcActionForm({ reason: '', completionComments: '', issuesEncountered: '', actualDurationMinutes: '' });
+      setJcActionForm({
+        reason: '',
+        completionComments: '',
+        issuesEncountered: '',
+        actualDurationMinutes: '',
+        installedSerialIds: (detail.installedSerialIds || []).map(String),
+      });
     } catch (e) {
       setErr(formatApiError(e));
     }
@@ -190,6 +261,30 @@ export const AssemblyOperationsPage: React.FC = () => {
     }
   };
 
+  const exportDashboardCsv = () => {
+    const rows = (dashboard?.jobCards || []).map((jc: any) => [
+      jc.jobCardNumber,
+      jc.order?.orderNumber || '',
+      jc.productionUnit?.unitCode || '',
+      jc.productionUnit?.vinNumber || '',
+      jc.operationCode,
+      jc.operationName,
+      jc.workstation || '',
+      jc.assignee?.fullName || jc.assignedTeam?.teamName || 'Unassigned',
+      jc.status,
+      jc.delayDays || 0,
+    ]);
+    const header = ['JobCard', 'Order', 'Unit', 'VIN', 'OpCode', 'Operation', 'Workstation', 'Assignee', 'Status', 'DelayDays'];
+    const csv = [header, ...rows].map((r) => r.map((v: any) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `assembly-job-cards-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div style={{ padding: '1.5rem 2rem', maxWidth: '1480px', margin: '0 auto' }}>
       {/* Header */}
@@ -202,7 +297,7 @@ export const AssemblyOperationsPage: React.FC = () => {
             Assembly Operations, Job Cards &amp; Labour
           </h1>
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-            Supervisor job card monitoring, assembly stages, workstation capacity, team assignments, and labour hours.
+            Supervisor job card monitoring, VIN progress tracking, assembly stages, workstations, and labour hours.
           </p>
         </div>
         <button className="btn btn-secondary btn-sm" onClick={loadAll} disabled={loading}>
@@ -210,21 +305,14 @@ export const AssemblyOperationsPage: React.FC = () => {
         </button>
       </div>
 
-      {err && (
-        <div style={errorBannerStyle}>
-          <AlertTriangle size={16} /> <span>{err}</span>
-        </div>
-      )}
-      {msg && (
-        <div style={successBannerStyle}>
-          <CheckCircle2 size={16} /> <span>{msg}</span>
-        </div>
-      )}
+      {err && <div style={errorBannerStyle}><AlertTriangle size={16} /> <span>{err}</span></div>}
+      {msg && <div style={successBannerStyle}><CheckCircle2 size={16} /> <span>{msg}</span></div>}
 
       {/* Navigation Tabs */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
         {[
           { id: 'supervisor', label: 'Supervisor Dashboard', icon: Activity },
+          { id: 'vehicles', label: `Vehicle / VIN Progress (${unitsProgress.length})`, icon: CarFront },
           { id: 'stages', label: `Assembly Stages (${stages.length})`, icon: Layers },
           { id: 'workstations', label: `Workstations & Teams (${workstations.length})`, icon: Monitor },
           { id: 'labour', label: `Labour & Timesheets (${labourEntries.length})`, icon: Clock },
@@ -245,14 +333,15 @@ export const AssemblyOperationsPage: React.FC = () => {
       {/* TAB 1: SUPERVISOR DASHBOARD */}
       {activeTab === 'supervisor' && dashboard && (
         <div style={{ display: 'grid', gap: '1.25rem' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.85rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.85rem' }}>
             {[
               { label: 'ACTIVE JOB CARDS', value: dashboard.summary.totalActive, color: 'var(--accent-cyan)' },
               { label: 'UNASSIGNED', value: dashboard.summary.unassigned, color: 'var(--accent-amber)' },
               { label: 'IN PROGRESS', value: dashboard.summary.inProgress, color: 'var(--accent-emerald)' },
               { label: 'ON HOLD', value: dashboard.summary.onHold, color: 'var(--accent-amber)' },
-              { label: 'RETURNED FOR FIX', value: dashboard.summary.returnedForCorrection, color: 'var(--accent-rose)' },
+              { label: 'RETURNED', value: dashboard.summary.returnedForCorrection, color: 'var(--accent-rose)' },
               { label: 'DELAYED', value: dashboard.summary.delayed, color: 'var(--accent-rose)' },
+              { label: 'BLOCKED BY PREREQ', value: dashboard.summary.waitingForPrereq || 0, color: 'var(--accent-amber)' },
               { label: 'COMPLETED', value: dashboard.summary.completed, color: 'var(--accent-emerald)' },
             ].map((kpi) => (
               <div key={kpi.label} className="card" style={{ padding: '1rem' }}>
@@ -262,30 +351,79 @@ export const AssemblyOperationsPage: React.FC = () => {
             ))}
           </div>
 
+          {/* Bottleneck & Workload Summaries */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="card" style={{ padding: '1rem' }}>
+              <h4 style={{ margin: '0 0 0.65rem 0', fontSize: '0.92rem' }}>Workstation Bottlenecks</h4>
+              <table className="table">
+                <thead><tr><th>Workstation</th><th>Active</th><th>Delayed</th><th>Completed</th></tr></thead>
+                <tbody>
+                  {(dashboard.workstationSummary || []).map((ws: any) => (
+                    <tr key={ws.workstation}>
+                      <td><strong>{ws.workstation}</strong></td>
+                      <td>{ws.active}</td>
+                      <td style={{ color: ws.delayed > 0 ? 'var(--accent-rose)' : 'inherit', fontWeight: 700 }}>{ws.delayed}</td>
+                      <td>{ws.completed}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="card" style={{ padding: '1rem' }}>
+              <h4 style={{ margin: '0 0 0.65rem 0', fontSize: '0.92rem' }}>Employee / Team Workload</h4>
+              <table className="table">
+                <thead><tr><th>Assignee / Team</th><th>Active</th><th>Completed</th></tr></thead>
+                <tbody>
+                  {(dashboard.employeeWorkload || []).map((ew: any) => (
+                    <tr key={ew.employee}>
+                      <td><strong>{ew.employee}</strong></td>
+                      <td>{ew.active}</td>
+                      <td>{ew.completed}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div className="card" style={{ padding: '1.25rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>Shop-Floor Job Card Queue</h3>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <select className="input" style={{ width: '175px' }} value={jcFilters.status} onChange={(e) => setJcFilters({ ...jcFilters, status: e.target.value })}>
-                  <option value="ALL">All Statuses</option>
-                  {['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'RETURNED_FOR_CORRECTION', 'COMPLETED'].map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                <input
-                  className="input"
-                  placeholder="Filter workstation..."
-                  style={{ width: '175px' }}
-                  value={jcFilters.workstation}
-                  onChange={(e) => setJcFilters({ ...jcFilters, workstation: e.target.value })}
-                />
-                <select className="input" style={{ width: '175px' }} value={jcFilters.assignedUserId} onChange={(e) => setJcFilters({ ...jcFilters, assignedUserId: e.target.value })}>
-                  <option value="">All Employees</option>
-                  {users.map((u: any) => (
-                    <option key={u.userId} value={u.userId}>{u.fullName || u.username}</option>
-                  ))}
-                </select>
-              </div>
+              <button className="btn btn-secondary btn-sm" onClick={exportDashboardCsv}>
+                <Download size={14} /> Export CSV
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem', marginBottom: '1rem' }}>
+              <select className="input" value={jcFilters.orderId} onChange={(e) => setJcFilters({ ...jcFilters, orderId: e.target.value })}>
+                <option value="">All Orders</option>
+                {orders.map((o) => <option key={o.orderId} value={o.orderId}>{o.orderNumber}</option>)}
+              </select>
+              <input className="input" placeholder="Search VIN..." value={jcFilters.vinNumber} onChange={(e) => setJcFilters({ ...jcFilters, vinNumber: e.target.value })} />
+              <select className="input" value={jcFilters.itemId} onChange={(e) => setJcFilters({ ...jcFilters, itemId: e.target.value })}>
+                <option value="">All Models</option>
+                {vehicleProducts.map((p) => <option key={p.itemId} value={p.itemId}>{p.itemCode}</option>)}
+              </select>
+              <select className="input" value={jcFilters.stageId} onChange={(e) => setJcFilters({ ...jcFilters, stageId: e.target.value })}>
+                <option value="">All Stages</option>
+                {stages.map((s) => <option key={s.stageId} value={s.stageId}>{s.stageName}</option>)}
+              </select>
+              <input className="input" placeholder="Workstation..." value={jcFilters.workstation} onChange={(e) => setJcFilters({ ...jcFilters, workstation: e.target.value })} />
+              <select className="input" value={jcFilters.assignedUserId} onChange={(e) => setJcFilters({ ...jcFilters, assignedUserId: e.target.value })}>
+                <option value="">All Employees</option>
+                {users.map((u: any) => <option key={u.userId} value={u.userId}>{u.fullName || u.username}</option>)}
+              </select>
+              <select className="input" value={jcFilters.assignedTeamId} onChange={(e) => setJcFilters({ ...jcFilters, assignedTeamId: e.target.value })}>
+                <option value="">All Teams</option>
+                {teams.map((tm) => <option key={tm.teamId} value={tm.teamId}>{tm.teamName}</option>)}
+              </select>
+              <input type="date" className="input" value={jcFilters.plannedDate} onChange={(e) => setJcFilters({ ...jcFilters, plannedDate: e.target.value })} title="Planned Date" />
+              <select className="input" value={jcFilters.status} onChange={(e) => setJcFilters({ ...jcFilters, status: e.target.value })}>
+                <option value="ALL">All Statuses</option>
+                {['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'RETURNED_FOR_CORRECTION', 'COMPLETED'].map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
             </div>
 
             <div style={{ overflowX: 'auto' }}>
@@ -298,7 +436,7 @@ export const AssemblyOperationsPage: React.FC = () => {
                     <th>Stage &amp; Operation</th>
                     <th>Workstation</th>
                     <th>Assignee / Team</th>
-                    <th>Status</th>
+                    <th>Status / Alerts</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -321,13 +459,17 @@ export const AssemblyOperationsPage: React.FC = () => {
                         {jc.stage && <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>Stage: {jc.stage.stageName}</div>}
                       </td>
                       <td>{jc.workstation || '—'}</td>
-                      <td>
-                        {jc.assignee?.fullName || jc.assignedTeam?.teamName || <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>}
-                      </td>
+                      <td>{jc.assignee?.fullName || jc.assignedTeam?.teamName || <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <span className={`badge ${jc.status === 'COMPLETED' ? 'badge-emerald' : jc.status === 'ON_HOLD' || jc.status === 'RETURNED_FOR_CORRECTION' ? 'badge-rose' : 'badge-cyan'}`}>
                           {jc.status}
                         </span>
+                        {jc.delayDays > 0 && (
+                          <span className="badge badge-rose" style={{ marginLeft: '0.3rem' }}>Overdue {jc.delayDays}d</span>
+                        )}
+                        {jc.waitingForPrereq && (
+                          <span className="badge badge-amber" style={{ marginLeft: '0.3rem' }}>Waiting Prereq</span>
+                        )}
                       </td>
                       <td>
                         <button className="btn btn-secondary btn-sm" onClick={() => openJobCardModal(jc.jobCardId)}>
@@ -346,7 +488,73 @@ export const AssemblyOperationsPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: STAGES */}
+      {/* TAB 2: VEHICLE / VIN PROGRESS */}
+      {activeTab === 'vehicles' && (
+        <div className="card" style={{ padding: '1.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>Vehicle / VIN Assembly Progress</h3>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <select className="input" style={{ width: '185px' }} value={unitFilters.orderId} onChange={(e) => setUnitFilters({ ...unitFilters, orderId: e.target.value })}>
+                <option value="">All Orders</option>
+                {orders.map((o) => <option key={o.orderId} value={o.orderId}>{o.orderNumber}</option>)}
+              </select>
+              <input
+                className="input"
+                placeholder="Filter by stage..."
+                style={{ width: '185px' }}
+                value={unitFilters.stageName}
+                onChange={(e) => setUnitFilters({ ...unitFilters, stageName: e.target.value })}
+              />
+            </div>
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Unit / VIN</th>
+                  <th>Order</th>
+                  <th>Model</th>
+                  <th>Current Stage</th>
+                  <th>Current Operation</th>
+                  <th>Workstation</th>
+                  <th>Progress</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unitsProgress.map((up: any) => (
+                  <tr key={up.productionUnitId}>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <div style={{ fontWeight: 700 }}>{up.unitCode}</div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{up.vinNumber || 'No VIN'}</div>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{up.orderNumber}</td>
+                    <td>{up.itemCode} — {up.itemName}</td>
+                    <td><span className="badge badge-indigo">{up.currentStage}</span></td>
+                    <td>{up.currentOperation || '—'}</td>
+                    <td>{up.currentWorkstation || '—'}</td>
+                    <td style={{ minWidth: '150px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <div style={{ flex: 1, height: '8px', borderRadius: '999px', background: 'rgba(148,163,184,0.2)', overflow: 'hidden' }}>
+                          <div style={{ width: `${up.progressPercent}%`, height: '100%', background: up.progressPercent === 100 ? 'var(--accent-emerald)' : 'var(--accent-cyan)' }} />
+                        </div>
+                        <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{up.progressPercent}%</span>
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                        {up.completedOperations} / {up.totalOperations} ops
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {unitsProgress.length === 0 && (
+                  <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No production units found</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: STAGES */}
       {activeTab === 'stages' && (
         <div className="card" style={{ padding: '1.25rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
@@ -387,13 +595,33 @@ export const AssemblyOperationsPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: WORKSTATIONS & TEAMS */}
+      {/* TAB 4: WORKSTATIONS & TEAMS */}
       {activeTab === 'workstations' && (
         <div style={{ display: 'grid', gap: '1.25rem' }}>
           <div className="card" style={{ padding: '1.25rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>Assembly Workstations</h3>
-              <button className="btn btn-cyan btn-sm" onClick={() => { setModalError(null); setShowWsModal(true); }}>
+              <button
+                className="btn btn-cyan btn-sm"
+                onClick={() => {
+                  setModalError(null);
+                  setEditingWsId(null);
+                  setWsForm({
+                    workstationCode: '',
+                    workstationName: '',
+                    productionLine: 'Line A',
+                    stageId: '',
+                    workstationType: 'ASSEMBLY_BAY',
+                    physicalLocation: '',
+                    warehouseId: '',
+                    supervisorUserId: '',
+                    capacity: 1,
+                    operationCodesText: '',
+                    applicableItemIds: [],
+                  });
+                  setShowWsModal(true);
+                }}
+              >
                 <Plus size={14} /> Add Workstation
               </button>
             </div>
@@ -403,11 +631,11 @@ export const AssemblyOperationsPage: React.FC = () => {
                   <tr>
                     <th>Code</th>
                     <th>Workstation Name</th>
-                    <th>Line</th>
-                    <th>Stage</th>
+                    <th>Type / Line</th>
+                    <th>Stage / Store</th>
                     <th>Capacity</th>
                     <th>Status</th>
-                    <th>Change Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -415,28 +643,63 @@ export const AssemblyOperationsPage: React.FC = () => {
                     <tr key={w.workstationId}>
                       <td><strong>{w.workstationCode}</strong></td>
                       <td>{w.workstationName}</td>
-                      <td>{w.productionLine || '—'}</td>
-                      <td>{w.stage?.stageName || '—'}</td>
+                      <td>{w.workstationType || '—'} · {w.productionLine || '—'}</td>
+                      <td>{w.stage?.stageName || '—'} {w.warehouse ? `· ${w.warehouse.warehouseName}` : ''}</td>
                       <td>{w.capacity}</td>
                       <td><span className={`badge ${w.status === 'AVAILABLE' ? 'badge-emerald' : w.status === 'INACTIVE' || w.status === 'MAINTENANCE' ? 'badge-rose' : 'badge-amber'}`}>{w.status}</span></td>
                       <td>
-                        <select
-                          className="input"
-                          style={{ width: '150px' }}
-                          value={w.status}
-                          onChange={async (e) => {
-                            try {
-                              await api.updateWorkstation(w.workstationId, { status: e.target.value });
-                              setMsg(`Workstation ${w.workstationCode} updated to ${e.target.value}.`);
-                              await loadAll();
-                            } catch (ex) { setErr(formatApiError(ex)); }
-                          }}
-                        >
-                          <option value="AVAILABLE">AVAILABLE</option>
-                          <option value="OCCUPIED">OCCUPIED</option>
-                          <option value="MAINTENANCE">MAINTENANCE</option>
-                          <option value="INACTIVE">INACTIVE</option>
-                        </select>
+                        <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={async () => {
+                              try {
+                                setWsWorkloadModal(await api.getWorkstationWorkload(w.workstationId));
+                              } catch (ex) { setErr(formatApiError(ex)); }
+                            }}
+                          >
+                            <Eye size={13} /> Workload
+                          </button>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              setModalError(null);
+                              setEditingWsId(w.workstationId);
+                              setWsForm({
+                                workstationCode: w.workstationCode || '',
+                                workstationName: w.workstationName || '',
+                                productionLine: w.productionLine || '',
+                                stageId: w.stageId ? String(w.stageId) : '',
+                                workstationType: w.workstationType || 'ASSEMBLY_BAY',
+                                physicalLocation: w.physicalLocation || '',
+                                warehouseId: w.warehouseId ? String(w.warehouseId) : '',
+                                supervisorUserId: w.supervisorUserId ? String(w.supervisorUserId) : '',
+                                capacity: w.capacity || 1,
+                                operationCodesText: (w.operationCodes || []).join(', '),
+                                applicableItemIds: (w.applicableItemIds || []).map(String),
+                              });
+                              setShowWsModal(true);
+                            }}
+                          >
+                            <Edit3 size={13} /> Edit
+                          </button>
+                          <select
+                            className="input"
+                            style={{ width: '135px' }}
+                            value={w.status}
+                            onChange={async (e) => {
+                              try {
+                                await api.updateWorkstation(w.workstationId, { status: e.target.value });
+                                setMsg(`Workstation ${w.workstationCode} updated to ${e.target.value}.`);
+                                await loadAll();
+                              } catch (ex) { setErr(formatApiError(ex)); }
+                            }}
+                          >
+                            <option value="AVAILABLE">AVAILABLE</option>
+                            <option value="OCCUPIED">OCCUPIED</option>
+                            <option value="MAINTENANCE">MAINTENANCE</option>
+                            <option value="INACTIVE">INACTIVE</option>
+                          </select>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -460,13 +723,7 @@ export const AssemblyOperationsPage: React.FC = () => {
             <div style={{ overflowX: 'auto' }}>
               <table className="table">
                 <thead>
-                  <tr>
-                    <th>Team Code</th>
-                    <th>Team Name</th>
-                    <th>Line</th>
-                    <th>Members</th>
-                    <th>Action</th>
-                  </tr>
+                  <tr><th>Team Code</th><th>Team Name</th><th>Line</th><th>Members</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                   {teams.map((tm: any) => (
@@ -499,7 +756,7 @@ export const AssemblyOperationsPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 4: LABOUR & TIMESHEETS */}
+      {/* TAB 5: LABOUR & TIMESHEETS */}
       {activeTab === 'labour' && (
         <div className="card" style={{ padding: '1.25rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -514,16 +771,7 @@ export const AssemblyOperationsPage: React.FC = () => {
           <div style={{ overflowX: 'auto' }}>
             <table className="table">
               <thead>
-                <tr>
-                  <th>Employee</th>
-                  <th>Job Card</th>
-                  <th>Order / Unit</th>
-                  <th>Activity</th>
-                  <th>Active Hours</th>
-                  <th>Cost</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
+                <tr><th>Employee</th><th>Job Card</th><th>Order / Unit</th><th>Activity</th><th>Active Hours</th><th>Cost</th><th>Status</th><th>Action</th></tr>
               </thead>
               <tbody>
                 {labourEntries.map((le: any) => (
@@ -534,38 +782,12 @@ export const AssemblyOperationsPage: React.FC = () => {
                     <td>{le.activityType}</td>
                     <td><strong>{le.activeHours} hrs</strong></td>
                     <td>{le.labourCost}</td>
-                    <td>
-                      <span className={`badge ${le.approvalStatus === 'APPROVED' ? 'badge-emerald' : le.approvalStatus === 'REJECTED' ? 'badge-rose' : 'badge-amber'}`}>
-                        {le.approvalStatus}
-                      </span>
-                    </td>
+                    <td><span className={`badge ${le.approvalStatus === 'APPROVED' ? 'badge-emerald' : le.approvalStatus === 'REJECTED' ? 'badge-rose' : 'badge-amber'}`}>{le.approvalStatus}</span></td>
                     <td>
                       {le.approvalStatus === 'PENDING' && (
                         <div style={{ display: 'flex', gap: '0.35rem' }}>
-                          <button
-                            className="btn btn-emerald btn-sm"
-                            onClick={async () => {
-                              try {
-                                await api.approveLabourEntry(le.labourEntryId, { approvalStatus: 'APPROVED' });
-                                setMsg('Labour entry approved.');
-                                await loadAll();
-                              } catch (ex) { setErr(formatApiError(ex)); }
-                            }}
-                          >
-                            Approve
-                          </button>
-                          <button
-                            className="btn btn-rose btn-sm"
-                            onClick={async () => {
-                              try {
-                                await api.approveLabourEntry(le.labourEntryId, { approvalStatus: 'REJECTED' });
-                                setMsg('Labour entry rejected.');
-                                await loadAll();
-                              } catch (ex) { setErr(formatApiError(ex)); }
-                            }}
-                          >
-                            Reject
-                          </button>
+                          <button className="btn btn-emerald btn-sm" onClick={async () => { try { await api.approveLabourEntry(le.labourEntryId, { approvalStatus: 'APPROVED' }); setMsg('Labour entry approved.'); await loadAll(); } catch (ex) { setErr(formatApiError(ex)); } }}>Approve</button>
+                          <button className="btn btn-rose btn-sm" onClick={async () => { try { await api.approveLabourEntry(le.labourEntryId, { approvalStatus: 'REJECTED' }); setMsg('Labour entry rejected.'); await loadAll(); } catch (ex) { setErr(formatApiError(ex)); } }}>Reject</button>
                         </div>
                       )}
                     </td>
@@ -580,10 +802,10 @@ export const AssemblyOperationsPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: JOB CARD EXECUTION & LABOUR */}
+      {/* MODAL: JOB CARD EXECUTION, SESSIONS, LABOUR, SERIALS & HISTORY */}
       {selectedJc && (
         <div className="modal-backdrop">
-          <div className="modal-content" style={{ maxWidth: '960px', width: '95vw', maxHeight: '92vh' }}>
+          <div className="modal-content" style={{ maxWidth: '1080px', width: '95vw', maxHeight: '92vh' }}>
             <div className="modal-header">
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
@@ -595,7 +817,12 @@ export const AssemblyOperationsPage: React.FC = () => {
                   {selectedJc.productionUnit && ` · Unit: ${selectedJc.productionUnit.unitCode} (${selectedJc.productionUnit.vinNumber || 'No VIN'})`}
                 </div>
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => setSelectedJc(null)}><X size={15} /></button>
+              <div style={{ display: 'flex', gap: '0.45rem' }}>
+                <button className="btn btn-secondary btn-sm" onClick={() => setJcAttachmentId(selectedJc.jobCardId)}>
+                  <Paperclip size={14} /> Attachments
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => setSelectedJc(null)}><X size={15} /></button>
+              </div>
             </div>
             <div className="modal-body" style={{ display: 'grid', gap: '1rem' }}>
               {modalError && <div style={errorBannerStyle}><AlertTriangle size={15} /><span>{modalError}</span></div>}
@@ -648,9 +875,9 @@ export const AssemblyOperationsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Execution & Checklist */}
+              {/* Execution & Checklist & Installed Serials */}
               <div className="card" style={{ padding: '1rem', display: 'grid', gap: '0.75rem' }}>
-                <h4 style={{ margin: 0, fontSize: '0.92rem' }}>Operation Execution &amp; Completion</h4>
+                <h4 style={{ margin: 0, fontSize: '0.92rem' }}>Operation Execution, Checklist &amp; Installed Serials</h4>
                 {(selectedJc.template?.checklistItems || []).length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.85rem' }}>
                     {(selectedJc.template.checklistItems || []).map((ci: any) => (
@@ -665,10 +892,33 @@ export const AssemblyOperationsPage: React.FC = () => {
                     ))}
                   </div>
                 )}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 120px', gap: '0.5rem' }}>
-                  <input className="input" placeholder="Completion comments / Hold or Correction reason..." value={jcActionForm.completionComments || jcActionForm.reason} onChange={(e) => setJcActionForm({ ...jcActionForm, completionComments: e.target.value, reason: e.target.value })} />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 110px', gap: '0.5rem' }}>
+                  <input className="input" placeholder="Completion comments / Hold, Cancel or Correction reason..." value={jcActionForm.completionComments || jcActionForm.reason} onChange={(e) => setJcActionForm({ ...jcActionForm, completionComments: e.target.value, reason: e.target.value })} />
                   <input className="input" placeholder="Issues encountered (optional)" value={jcActionForm.issuesEncountered} onChange={(e) => setJcActionForm({ ...jcActionForm, issuesEncountered: e.target.value })} />
                   <input type="number" min={1} className="input" placeholder="Min" value={jcActionForm.actualDurationMinutes} onChange={(e) => setJcActionForm({ ...jcActionForm, actualDurationMinutes: e.target.value })} />
+                </div>
+                <div>
+                  <label className="form-label">Installed Component Serials (Ctrl/Cmd+Click)</label>
+                  <select
+                    multiple
+                    className="input"
+                    style={{ height: '68px' }}
+                    value={jcActionForm.installedSerialIds}
+                    onChange={(e) =>
+                      setJcActionForm({
+                        ...jcActionForm,
+                        installedSerialIds: Array.from(e.target.selectedOptions).map((o) => o.value),
+                      })
+                    }
+                  >
+                    {serials
+                      .filter((s: any) => ['AVAILABLE', 'RESERVED', 'INSTALLED'].includes(s.serialStatus))
+                      .map((s: any) => (
+                        <option key={s.serialId} value={s.serialId}>
+                          {s.serialType}: {s.serialNumber} ({s.serialStatus})
+                        </option>
+                      ))}
+                  </select>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                   {['PENDING', 'ASSIGNED', 'ON_HOLD', 'RETURNED_FOR_CORRECTION'].includes(selectedJc.status) && (
@@ -691,6 +941,7 @@ export const AssemblyOperationsPage: React.FC = () => {
                                 completionComments: jcActionForm.completionComments || 'Completed',
                                 issuesEncountered: jcActionForm.issuesEncountered || undefined,
                                 actualDurationMinutes: jcActionForm.actualDurationMinutes ? Number(jcActionForm.actualDurationMinutes) : undefined,
+                                installedSerialIds: jcActionForm.installedSerialIds,
                                 checklistResponses: (selectedJc.template?.checklistItems || []).map((ci: any) => ({
                                   code: ci.code,
                                   label: ci.label,
@@ -710,7 +961,75 @@ export const AssemblyOperationsPage: React.FC = () => {
                       <RotateCcw size={13} /> Return for Correction
                     </button>
                   )}
+                  {['PENDING', 'ASSIGNED', 'ON_HOLD'].includes(selectedJc.status) && (
+                    <button
+                      className="btn btn-rose btn-sm"
+                      onClick={() => runJcAction(() => api.transitionJobCard(selectedJc.jobCardId, { status: 'CANCELLED', reason: jcActionForm.reason || 'Cancelled by supervisor' }), 'Job card cancelled.')}
+                    >
+                      Cancel Job Card
+                    </button>
+                  )}
                 </div>
+              </div>
+
+              {/* Work Sessions & Time Correction */}
+              <div className="card" style={{ padding: '1rem', display: 'grid', gap: '0.65rem' }}>
+                <h4 style={{ margin: 0, fontSize: '0.92rem' }}>Work Sessions &amp; Time Correction</h4>
+                {(selectedJc.workSessions || []).length > 0 ? (
+                  <table className="table">
+                    <thead><tr><th>Employee</th><th>Started</th><th>Ended</th><th>Active (m)</th><th>Hold (m)</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                      {selectedJc.workSessions.map((ws: any) => (
+                        <tr key={ws.sessionId}>
+                          <td>{ws.user?.fullName || ws.userId}</td>
+                          <td>{new Date(ws.startedAt).toLocaleString()}</td>
+                          <td>{ws.endedAt ? new Date(ws.endedAt).toLocaleString() : '—'}</td>
+                          <td>{ws.activeMinutes}{ws.isManualCorrection && ' (Corrected)'}</td>
+                          <td>{ws.holdMinutes}</td>
+                          <td><span className="badge badge-indigo">{ws.status}</span></td>
+                          <td>
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                setCorrectingSession(ws);
+                                setSessionCorrectionForm({
+                                  startedAt: new Date(ws.startedAt).toISOString().slice(0, 16),
+                                  endedAt: ws.endedAt ? new Date(ws.endedAt).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16),
+                                  activeMinutes: ws.activeMinutes || 0,
+                                  correctionReason: ws.correctionReason || '',
+                                });
+                              }}
+                            >
+                              <Edit3 size={12} /> Correct Time
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No work sessions recorded yet.</div>
+                )}
+
+                {correctingSession && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 90px 1.2fr auto', gap: '0.4rem', alignItems: 'end', paddingTop: '0.5rem', borderTop: '1px solid var(--border-color)' }}>
+                    <div><label className="form-label">Start</label><input type="datetime-local" className="input" value={sessionCorrectionForm.startedAt} onChange={(e) => setSessionCorrectionForm({ ...sessionCorrectionForm, startedAt: e.target.value })} /></div>
+                    <div><label className="form-label">End</label><input type="datetime-local" className="input" value={sessionCorrectionForm.endedAt} onChange={(e) => setSessionCorrectionForm({ ...sessionCorrectionForm, endedAt: e.target.value })} /></div>
+                    <div><label className="form-label">Active (m)</label><input type="number" min={0} className="input" value={sessionCorrectionForm.activeMinutes} onChange={(e) => setSessionCorrectionForm({ ...sessionCorrectionForm, activeMinutes: Number(e.target.value) })} /></div>
+                    <div><label className="form-label">Reason *</label><input className="input" value={sessionCorrectionForm.correctionReason} onChange={(e) => setSessionCorrectionForm({ ...sessionCorrectionForm, correctionReason: e.target.value })} /></div>
+                    <button
+                      className="btn btn-cyan btn-sm"
+                      onClick={() =>
+                        runJcAction(async () => {
+                          await api.correctWorkSession(correctingSession.sessionId, sessionCorrectionForm);
+                          setCorrectingSession(null);
+                        }, 'Work session time corrected.')
+                      }
+                    >
+                      Save
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Log Labour Entry */}
@@ -724,22 +1043,10 @@ export const AssemblyOperationsPage: React.FC = () => {
                       {users.map((u: any) => <option key={u.userId} value={u.userId}>{u.fullName || u.username}</option>)}
                     </select>
                   </div>
-                  <div>
-                    <label className="form-label">Start Time</label>
-                    <input type="datetime-local" className="input" value={labourForm.startTime} onChange={(e) => setLabourForm({ ...labourForm, startTime: e.target.value })} />
-                  </div>
-                  <div>
-                    <label className="form-label">End Time</label>
-                    <input type="datetime-local" className="input" value={labourForm.endTime} onChange={(e) => setLabourForm({ ...labourForm, endTime: e.target.value })} />
-                  </div>
-                  <div>
-                    <label className="form-label">Break (m)</label>
-                    <input type="number" min={0} className="input" value={labourForm.breakMinutes} onChange={(e) => setLabourForm({ ...labourForm, breakMinutes: Number(e.target.value) })} />
-                  </div>
-                  <div>
-                    <label className="form-label">Activity</label>
-                    <input className="input" value={labourForm.activityType} onChange={(e) => setLabourForm({ ...labourForm, activityType: e.target.value })} />
-                  </div>
+                  <div><label className="form-label">Start Time</label><input type="datetime-local" className="input" value={labourForm.startTime} onChange={(e) => setLabourForm({ ...labourForm, startTime: e.target.value })} /></div>
+                  <div><label className="form-label">End Time</label><input type="datetime-local" className="input" value={labourForm.endTime} onChange={(e) => setLabourForm({ ...labourForm, endTime: e.target.value })} /></div>
+                  <div><label className="form-label">Break (m)</label><input type="number" min={0} className="input" value={labourForm.breakMinutes} onChange={(e) => setLabourForm({ ...labourForm, breakMinutes: Number(e.target.value) })} /></div>
+                  <div><label className="form-label">Activity</label><input className="input" value={labourForm.activityType} onChange={(e) => setLabourForm({ ...labourForm, activityType: e.target.value })} /></div>
                   <button
                     className="btn btn-cyan btn-sm"
                     disabled={!labourForm.userId}
@@ -755,9 +1062,7 @@ export const AssemblyOperationsPage: React.FC = () => {
                 </div>
                 {(selectedJc.labourEntries || []).length > 0 && (
                   <table className="table">
-                    <thead>
-                      <tr><th>Employee</th><th>Activity</th><th>Hours</th><th>Status</th></tr>
-                    </thead>
+                    <thead><tr><th>Employee</th><th>Activity</th><th>Hours</th><th>Status</th></tr></thead>
                     <tbody>
                       {selectedJc.labourEntries.map((le: any) => (
                         <tr key={le.labourEntryId}>
@@ -771,9 +1076,95 @@ export const AssemblyOperationsPage: React.FC = () => {
                   </table>
                 )}
               </div>
+
+              {/* Linked Material Consumptions & Audit Histories */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div className="card" style={{ padding: '1rem' }}>
+                  <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem' }}>Status History</h4>
+                  <table className="table">
+                    <thead><tr><th>From → To</th><th>By</th><th>Reason</th></tr></thead>
+                    <tbody>
+                      {(selectedJc.statusHistory || []).map((h: any) => (
+                        <tr key={h.historyId}>
+                          <td>{h.fromStatus || '—'} → <strong>{h.toStatus}</strong></td>
+                          <td>{h.changer?.fullName || h.changedBy}</td>
+                          <td>{h.reason || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="card" style={{ padding: '1rem' }}>
+                  <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem' }}>Assignment &amp; Material Consumptions</h4>
+                  <table className="table">
+                    <thead><tr><th>Type / Ref</th><th>Detail</th><th>When</th></tr></thead>
+                    <tbody>
+                      {(selectedJc.assignmentHistory || []).map((ah: any) => (
+                        <tr key={`a-${ah.assignmentId}`}>
+                          <td><span className="badge badge-indigo">ASSIGN</span></td>
+                          <td>{ah.assignedUser?.fullName || ah.assignedTeam?.teamName || '—'} @ {ah.workstationName || '—'}</td>
+                          <td>{new Date(ah.assignedAt).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                      {(selectedJc.materialConsumptions || []).map((mc: any) => (
+                        <tr key={`m-${mc.consumptionId}`}>
+                          <td><span className="badge badge-emerald">MAT</span></td>
+                          <td>{mc.consumptionNumber} · Qty {mc.consumedQuantity}</td>
+                          <td>{new Date(mc.consumedAt).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setSelectedJc(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {jcAttachmentId && (
+        <EntityAttachmentsModal
+          isOpen={true}
+          entityType="job_card"
+          entityId={jcAttachmentId}
+          title={`Job Card Attachments — #${jcAttachmentId}`}
+          onClose={() => setJcAttachmentId(null)}
+        />
+      )}
+
+      {/* MODAL: WORKSTATION WORKLOAD */}
+      {wsWorkloadModal && (
+        <div className="modal-backdrop">
+          <div className="modal-content" style={{ maxWidth: '780px', width: '95vw' }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0 }}>Workstation Workload — {wsWorkloadModal.workstation?.workstationCode}</h3>
+              <button className="btn btn-secondary btn-sm" onClick={() => setWsWorkloadModal(null)}><X size={15} /></button>
+            </div>
+            <div className="modal-body">
+              <table className="table">
+                <thead><tr><th>Job Card</th><th>Order</th><th>Unit</th><th>Operation</th><th>Assignee</th><th>Status</th></tr></thead>
+                <tbody>
+                  {(wsWorkloadModal.jobCards || []).map((jc: any) => (
+                    <tr key={jc.jobCardId}>
+                      <td><strong>{jc.jobCardNumber}</strong></td>
+                      <td>{jc.order?.orderNumber}</td>
+                      <td>{jc.productionUnit?.unitCode || '—'}</td>
+                      <td>{jc.operationCode} — {jc.operationName}</td>
+                      <td>{jc.assignee?.fullName || jc.assignedTeam?.teamName || '—'}</td>
+                      <td><span className="badge badge-cyan">{jc.status}</span></td>
+                    </tr>
+                  ))}
+                  {(!wsWorkloadModal.jobCards || wsWorkloadModal.jobCards.length === 0) && (
+                    <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No job cards assigned to this workstation</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setWsWorkloadModal(null)}>Close</button>
             </div>
           </div>
         </div>
@@ -821,20 +1212,38 @@ export const AssemblyOperationsPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: CREATE WORKSTATION */}
+      {/* MODAL: CREATE / EDIT WORKSTATION */}
       {showWsModal && (
         <div className="modal-backdrop">
-          <div className="modal-content" style={{ maxWidth: '600px', width: '95%' }}>
+          <div className="modal-content" style={{ maxWidth: '680px', width: '95%' }}>
             <div className="modal-header">
-              <h3 style={{ margin: 0 }}>Create Workstation</h3>
+              <h3 style={{ margin: 0 }}>{editingWsId ? 'Edit Workstation' : 'Create Workstation'}</h3>
               <button className="btn btn-secondary btn-sm" onClick={() => setShowWsModal(false)}><X size={15} /></button>
             </div>
             <form onSubmit={async (e) => {
               e.preventDefault();
+              const payload = {
+                workstationCode: wsForm.workstationCode,
+                workstationName: wsForm.workstationName,
+                productionLine: wsForm.productionLine || undefined,
+                stageId: wsForm.stageId || undefined,
+                workstationType: wsForm.workstationType || undefined,
+                physicalLocation: wsForm.physicalLocation || undefined,
+                warehouseId: wsForm.warehouseId ? Number(wsForm.warehouseId) : undefined,
+                supervisorUserId: wsForm.supervisorUserId ? Number(wsForm.supervisorUserId) : undefined,
+                capacity: Number(wsForm.capacity),
+                operationCodes: wsForm.operationCodesText.split(',').map((s) => s.trim()).filter(Boolean),
+                applicableItemIds: wsForm.applicableItemIds,
+              };
               try {
-                await api.createWorkstation({ ...wsForm, stageId: wsForm.stageId || undefined, capacity: Number(wsForm.capacity) });
+                if (editingWsId) {
+                  await api.updateWorkstation(editingWsId, payload);
+                  setMsg('Workstation updated.');
+                } else {
+                  await api.createWorkstation(payload);
+                  setMsg('Workstation created.');
+                }
                 setShowWsModal(false);
-                setMsg('Workstation created.');
                 await loadAll();
               } catch (ex) { setModalError(formatApiError(ex)); }
             }}>
@@ -843,6 +1252,7 @@ export const AssemblyOperationsPage: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                   <div><label className="form-label">Workstation Code *</label><input className="input" required value={wsForm.workstationCode} onChange={(e) => setWsForm({ ...wsForm, workstationCode: e.target.value })} placeholder="WS-01" /></div>
                   <div><label className="form-label">Workstation Name *</label><input className="input" required value={wsForm.workstationName} onChange={(e) => setWsForm({ ...wsForm, workstationName: e.target.value })} placeholder="Motor & Drive Bay 1" /></div>
+                  <div><label className="form-label">Workstation Type</label><input className="input" value={wsForm.workstationType} onChange={(e) => setWsForm({ ...wsForm, workstationType: e.target.value })} placeholder="ASSEMBLY_BAY / QC_STATION" /></div>
                   <div><label className="form-label">Production Line</label><input className="input" value={wsForm.productionLine} onChange={(e) => setWsForm({ ...wsForm, productionLine: e.target.value })} /></div>
                   <div>
                     <label className="form-label">Assembly Stage</label>
@@ -851,13 +1261,33 @@ export const AssemblyOperationsPage: React.FC = () => {
                       {stages.map((s) => <option key={s.stageId} value={s.stageId}>{s.stageName}</option>)}
                     </select>
                   </div>
-                  <div><label className="form-label">Location</label><input className="input" value={wsForm.physicalLocation} onChange={(e) => setWsForm({ ...wsForm, physicalLocation: e.target.value })} /></div>
+                  <div>
+                    <label className="form-label">Linked Store / Warehouse</label>
+                    <select className="input" value={wsForm.warehouseId} onChange={(e) => setWsForm({ ...wsForm, warehouseId: e.target.value })}>
+                      <option value="">-- Optional --</option>
+                      {warehouses.map((wh: any) => <option key={wh.warehouseId} value={wh.warehouseId}>{wh.warehouseName} ({wh.warehouseClassification})</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Supervisor</label>
+                    <select className="input" value={wsForm.supervisorUserId} onChange={(e) => setWsForm({ ...wsForm, supervisorUserId: e.target.value })}>
+                      <option value="">-- Optional --</option>
+                      {users.map((u: any) => <option key={u.userId} value={u.userId}>{u.fullName || u.username}</option>)}
+                    </select>
+                  </div>
                   <div><label className="form-label">Capacity</label><input type="number" min={1} className="input" value={wsForm.capacity} onChange={(e) => setWsForm({ ...wsForm, capacity: Number(e.target.value) })} /></div>
+                </div>
+                <div><label className="form-label">Associated Operation Codes (comma-separated)</label><input className="input" placeholder="OP-10, OP-20" value={wsForm.operationCodesText} onChange={(e) => setWsForm({ ...wsForm, operationCodesText: e.target.value })} /></div>
+                <div>
+                  <label className="form-label">Applicable Vehicle Models (Ctrl/Cmd+Click)</label>
+                  <select multiple className="input" style={{ height: '68px' }} value={wsForm.applicableItemIds} onChange={(e) => setWsForm({ ...wsForm, applicableItemIds: Array.from(e.target.selectedOptions).map((o) => o.value) })}>
+                    {vehicleProducts.map((p) => <option key={p.itemId} value={p.itemId}>{p.itemCode} — {p.itemName}</option>)}
+                  </select>
                 </div>
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowWsModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-cyan">Save Workstation</button>
+                <button type="submit" className="btn btn-cyan">{editingWsId ? 'Update Workstation' : 'Save Workstation'}</button>
               </div>
             </form>
           </div>
@@ -916,7 +1346,12 @@ export const AssemblyOperationsPage: React.FC = () => {
             <form onSubmit={async (e) => {
               e.preventDefault();
               try {
-                await api.addAssemblyTeamMember(addMemberTeamId, { ...memberForm, userId: Number(memberForm.userId), hourlyRate: Number(memberForm.hourlyRate) });
+                await api.addAssemblyTeamMember(addMemberTeamId, {
+                  userId: Number(memberForm.userId),
+                  roleInTeam: memberForm.roleInTeam,
+                  hourlyRate: Number(memberForm.hourlyRate),
+                  skills: memberForm.skillsText.split(',').map((s) => s.trim()).filter(Boolean),
+                });
                 setAddMemberTeamId(null);
                 setMsg('Member added to assembly team.');
                 await loadAll();
@@ -935,6 +1370,7 @@ export const AssemblyOperationsPage: React.FC = () => {
                   <div><label className="form-label">Role</label><input className="input" value={memberForm.roleInTeam} onChange={(e) => setMemberForm({ ...memberForm, roleInTeam: e.target.value })} /></div>
                   <div><label className="form-label">Hourly Rate</label><input type="number" min={0} step="0.01" className="input" value={memberForm.hourlyRate} onChange={(e) => setMemberForm({ ...memberForm, hourlyRate: Number(e.target.value) })} /></div>
                 </div>
+                <div><label className="form-label">Skills / Qualifications (comma-separated)</label><input className="input" placeholder="HIGH_VOLTAGE, TORQUE_CERTIFIED" value={memberForm.skillsText} onChange={(e) => setMemberForm({ ...memberForm, skillsText: e.target.value })} /></div>
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn btn-secondary" onClick={() => setAddMemberTeamId(null)}>Cancel</button>

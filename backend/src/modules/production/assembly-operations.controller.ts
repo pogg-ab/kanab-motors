@@ -217,6 +217,12 @@ export class AssemblyOperationsController {
     return this.assemblyService.getVinAssemblyHistory(unitId);
   }
 
+  @Get('units-progress')
+  @RequirePermissions('JOB_CARDS_VIEW', 'INVENTORY_VIEW')
+  getAllUnitsProgress(@Query('orderId') orderId?: string, @Query('stageName') stageName?: string) {
+    return this.assemblyService.getAllUnitsProgress({ orderId, stageName });
+  }
+
   @Get('supervisor-dashboard')
   @RequirePermissions('JOB_CARDS_VIEW', 'INVENTORY_VIEW')
   getSupervisorDashboard(
@@ -224,12 +230,22 @@ export class AssemblyOperationsController {
     @Query('status') status?: string,
     @Query('workstation') workstation?: string,
     @Query('assignedUserId') assignedUserId?: string,
+    @Query('assignedTeamId') assignedTeamId?: string,
+    @Query('vinNumber') vinNumber?: string,
+    @Query('itemId') itemId?: string,
+    @Query('stageId') stageId?: string,
+    @Query('plannedDate') plannedDate?: string,
   ) {
     return this.assemblyService.getSupervisorDashboard({
       orderId,
       status,
       workstation,
       assignedUserId: assignedUserId ? Number(assignedUserId) : undefined,
+      assignedTeamId,
+      vinNumber,
+      itemId,
+      stageId,
+      plannedDate,
     });
   }
 }
