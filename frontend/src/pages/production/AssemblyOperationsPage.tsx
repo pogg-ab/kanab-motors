@@ -114,6 +114,7 @@ export const AssemblyOperationsPage: React.FC = () => {
 
   // Create Modals
   const [showStageModal, setShowStageModal] = useState(false);
+  const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [stageForm, setStageForm] = useState({
     stageCode: '',
     stageName: '',
@@ -150,6 +151,8 @@ export const AssemblyOperationsPage: React.FC = () => {
 
   const [addMemberTeamId, setAddMemberTeamId] = useState<string | null>(null);
   const [memberForm, setMemberForm] = useState({ userId: '', roleInTeam: 'TECHNICIAN', hourlyRate: 0, skillsText: '' });
+  const [vinHistoryModal, setVinHistoryModal] = useState<any>(null);
+  const [sequenceModal, setSequenceModal] = useState<any>(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -518,6 +521,7 @@ export const AssemblyOperationsPage: React.FC = () => {
                   <th>Current Operation</th>
                   <th>Workstation</th>
                   <th>Progress</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -543,10 +547,24 @@ export const AssemblyOperationsPage: React.FC = () => {
                         {up.completedOperations} / {up.totalOperations} ops
                       </div>
                     </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={async () => {
+                          try {
+                            setVinHistoryModal(await api.getUnitAssemblyHistory(up.productionUnitId));
+                          } catch (ex) {
+                            setErr(formatApiError(ex));
+                          }
+                        }}
+                      >
+                        Assembly History
+                      </button>
+                    </td>
                   </tr>
                 ))}
                 {unitsProgress.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No production units found</td></tr>
+                  <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No production units found</td></tr>
                 )}
               </tbody>
             </table>
@@ -557,11 +575,33 @@ export const AssemblyOperationsPage: React.FC = () => {
       {/* TAB 3: STAGES */}
       {activeTab === 'stages' && (
         <div className="card" style={{ padding: '1.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
             <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>Assembly Stages</h3>
-            <button className="btn btn-cyan btn-sm" onClick={() => { setModalError(null); setShowStageModal(true); }}>
-              <Plus size={14} /> Add Assembly Stage
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={async () => {
+                  try {
+                    setSequenceModal(await api.getAssemblySequence());
+                  } catch (ex) {
+                    setErr(formatApiError(ex));
+                  }
+                }}
+              >
+                <Layers size={14} /> Operation Sequence
+              </button>
+              <button
+                className="btn btn-cyan btn-sm"
+                onClick={() => {
+                  setModalError(null);
+                  setEditingStageId(null);
+                  setStageForm({ stageCode: '', stageName: '', sequenceNo: (stages.length + 1) * 10, itemId: '', responsibleDepartment: 'Assembly', description: '' });
+                  setShowStageModal(true);
+                }}
+              >
+                <Plus size={14} /> Add Assembly Stage
+              </button>
+            </div>
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table className="table">
@@ -573,6 +613,7 @@ export const AssemblyOperationsPage: React.FC = () => {
                   <th>Vehicle Model</th>
                   <th>Department</th>
                   <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -584,10 +625,46 @@ export const AssemblyOperationsPage: React.FC = () => {
                     <td>{s.item ? `${s.item.itemCode} — ${s.item.itemName}` : 'All Models'}</td>
                     <td>{s.responsibleDepartment || '—'}</td>
                     <td><span className={`badge ${s.isActive ? 'badge-emerald' : 'badge-rose'}`}>{s.isActive ? 'ACTIVE' : 'INACTIVE'}</span></td>
+                    <td style={{ textAlign: 'right' }}>
+                      <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setModalError(null);
+                            setEditingStageId(s.stageId);
+                            setStageForm({
+                              stageCode: s.stageCode || '',
+                              stageName: s.stageName || '',
+                              sequenceNo: Number(s.sequenceNo || 1),
+                              itemId: s.itemId || '',
+                              responsibleDepartment: s.responsibleDepartment || '',
+                              description: s.description || '',
+                            });
+                            setShowStageModal(true);
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className={`btn btn-sm ${s.isActive ? 'btn-secondary' : 'btn-cyan'}`}
+                          onClick={async () => {
+                            try {
+                              await api.updateAssemblyStage(s.stageId, { isActive: !s.isActive });
+                              setMsg(`Assembly stage ${s.stageCode} ${s.isActive ? 'deactivated' : 'activated'}.`);
+                              await loadAll();
+                            } catch (ex) {
+                              setErr(formatApiError(ex));
+                            }
+                          }}
+                        >
+                          {s.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
                 {stages.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No assembly stages defined yet</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No assembly stages defined yet</td></tr>
                 )}
               </tbody>
             </table>
@@ -1175,22 +1252,32 @@ export const AssemblyOperationsPage: React.FC = () => {
         <div className="modal-backdrop">
           <div className="modal-content" style={{ maxWidth: '580px', width: '95%' }}>
             <div className="modal-header">
-              <h3 style={{ margin: 0 }}>Create Assembly Stage</h3>
+              <h3 style={{ margin: 0 }}>{editingStageId ? 'Edit Assembly Stage' : 'Create Assembly Stage'}</h3>
               <button className="btn btn-secondary btn-sm" onClick={() => setShowStageModal(false)}><X size={15} /></button>
             </div>
             <form onSubmit={async (e) => {
               e.preventDefault();
               try {
-                await api.createAssemblyStage({ ...stageForm, itemId: stageForm.itemId || undefined, sequenceNo: Number(stageForm.sequenceNo) });
+                const payload = {
+                  ...stageForm,
+                  itemId: stageForm.itemId || undefined,
+                  sequenceNo: Number(stageForm.sequenceNo),
+                };
+                if (editingStageId) {
+                  await api.updateAssemblyStage(editingStageId, payload);
+                  setMsg('Assembly stage updated.');
+                } else {
+                  await api.createAssemblyStage(payload);
+                  setMsg('Assembly stage created.');
+                }
                 setShowStageModal(false);
-                setMsg('Assembly stage created.');
                 await loadAll();
               } catch (ex) { setModalError(formatApiError(ex)); }
             }}>
               <div className="modal-body" style={{ display: 'grid', gap: '0.75rem' }}>
                 {modalError && <div style={errorBannerStyle}><AlertTriangle size={15} /><span>{modalError}</span></div>}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                  <div><label className="form-label">Stage Code *</label><input className="input" required value={stageForm.stageCode} onChange={(e) => setStageForm({ ...stageForm, stageCode: e.target.value })} placeholder="STG-01" /></div>
+                  <div><label className="form-label">Stage Code *</label><input className="input" required disabled={!!editingStageId} value={stageForm.stageCode} onChange={(e) => setStageForm({ ...stageForm, stageCode: e.target.value })} placeholder="STG-01" /></div>
                   <div><label className="form-label">Stage Name *</label><input className="input" required value={stageForm.stageName} onChange={(e) => setStageForm({ ...stageForm, stageName: e.target.value })} placeholder="Chassis & Frame Prep" /></div>
                   <div><label className="form-label">Sequence # *</label><input type="number" min={1} className="input" required value={stageForm.sequenceNo} onChange={(e) => setStageForm({ ...stageForm, sequenceNo: Number(e.target.value) })} /></div>
                   <div><label className="form-label">Department</label><input className="input" value={stageForm.responsibleDepartment} onChange={(e) => setStageForm({ ...stageForm, responsibleDepartment: e.target.value })} /></div>
@@ -1202,10 +1289,14 @@ export const AssemblyOperationsPage: React.FC = () => {
                     {vehicleProducts.map((p) => <option key={p.itemId} value={p.itemId}>{p.itemCode} — {p.itemName}</option>)}
                   </select>
                 </div>
+                <div>
+                  <label className="form-label">Description</label>
+                  <input className="input" value={stageForm.description} onChange={(e) => setStageForm({ ...stageForm, description: e.target.value })} placeholder="Optional stage notes" />
+                </div>
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowStageModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-cyan">Save Stage</button>
+                <button type="submit" className="btn btn-cyan">{editingStageId ? 'Update Stage' : 'Save Stage'}</button>
               </div>
             </form>
           </div>
@@ -1377,6 +1468,140 @@ export const AssemblyOperationsPage: React.FC = () => {
                 <button type="submit" className="btn btn-cyan">Add Member</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: VIN ASSEMBLY HISTORY */}
+      {vinHistoryModal && (
+        <div className="modal-backdrop">
+          <div className="modal-content" style={{ maxWidth: '880px', width: '96%', maxHeight: '90vh', overflowY: 'auto' }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0 }}>
+                VIN Assembly History — {vinHistoryModal.unit?.vinNumber || vinHistoryModal.unit?.unitCode}
+              </h3>
+              <button className="btn btn-secondary btn-sm" onClick={() => setVinHistoryModal(null)}><X size={15} /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'grid', gap: '1rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem' }}>
+                <div className="card" style={{ padding: '0.75rem' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Model / Order</div>
+                  <div style={{ fontWeight: 700 }}>{vinHistoryModal.unit?.item?.itemCode || '—'}</div>
+                  <div style={{ fontSize: '0.75rem' }}>{vinHistoryModal.unit?.order?.orderNumber || '—'}</div>
+                </div>
+                <div className="card" style={{ padding: '0.75rem' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>CKD/SKD Batch</div>
+                  <div style={{ fontWeight: 700 }}>{vinHistoryModal.unit?.batch?.batchCode || '—'}</div>
+                </div>
+                <div className="card" style={{ padding: '0.75rem' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Overall Progress</div>
+                  <div style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--accent-cyan)' }}>{vinHistoryModal.progress?.progressPercent ?? 0}%</div>
+                </div>
+                <div className="card" style={{ padding: '0.75rem' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Total Labour Hours</div>
+                  <div style={{ fontWeight: 700, fontSize: '1.15rem' }}>{vinHistoryModal.totalLabourHours ?? 0} hrs</div>
+                </div>
+              </div>
+
+              <div>
+                <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem' }}>Operations & Traceability</h4>
+                <table className="table">
+                  <thead>
+                    <tr><th>Seq</th><th>Operation</th><th>Workstation</th><th>Status</th><th>Installed Serials</th><th>Hold / Correction</th></tr>
+                  </thead>
+                  <tbody>
+                    {(vinHistoryModal.progress?.operations || []).map((op: any) => (
+                      <tr key={op.jobCardId}>
+                        <td>{op.sequenceNo}</td>
+                        <td><strong>{op.operationCode}</strong> — {op.operationName}</td>
+                        <td>{op.workstation || '—'}</td>
+                        <td><span className="badge badge-indigo">{op.status}</span></td>
+                        <td>{(op.installedSerialIds || []).join(', ') || '—'}</td>
+                        <td style={{ fontSize: '0.78rem' }}>{op.holdReason || op.correctionReason || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem' }}>Linked Material Consumptions</h4>
+                <table className="table">
+                  <thead>
+                    <tr><th>Consumption #</th><th>Component</th><th>Serial</th><th>Qty</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {(vinHistoryModal.materialConsumptions || []).map((c: any) => (
+                      <tr key={c.consumptionId}>
+                        <td>{c.consumptionNumber}</td>
+                        <td>{c.componentItem?.itemName || c.componentItemId}</td>
+                        <td>{c.serial?.serialNumber || c.serialId || '—'}</td>
+                        <td>{c.consumedQuantity}</td>
+                        <td><span className="badge badge-emerald">{c.status}</span></td>
+                      </tr>
+                    ))}
+                    {(vinHistoryModal.materialConsumptions || []).length === 0 && (
+                      <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No material consumptions recorded</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setVinHistoryModal(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: OPERATION SEQUENCE VIEW */}
+      {sequenceModal && (
+        <div className="modal-backdrop">
+          <div className="modal-content" style={{ maxWidth: '780px', width: '95%', maxHeight: '88vh', overflowY: 'auto' }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0 }}>Assembly Operation Sequence</h3>
+              <button className="btn btn-secondary btn-sm" onClick={() => setSequenceModal(null)}><X size={15} /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'grid', gap: '0.85rem' }}>
+              {(sequenceModal.stages || []).map((st: any) => (
+                <div key={st.stageId} className="card" style={{ padding: '0.85rem' }}>
+                  <div style={{ fontWeight: 700, marginBottom: '0.45rem' }}>
+                    Stage {st.sequenceNo}: {st.stageCode} — {st.stageName}
+                  </div>
+                  {(st.operations || []).length === 0 ? (
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No operations linked to this stage</div>
+                  ) : (
+                    <table className="table">
+                      <thead><tr><th>Seq</th><th>Operation</th><th>Duration</th><th>Skills</th><th>QC</th></tr></thead>
+                      <tbody>
+                        {st.operations.map((op: any) => (
+                          <tr key={op.templateId}>
+                            <td>{op.sequenceNo}</td>
+                            <td><strong>{op.operationCode}</strong> — {op.operationName}</td>
+                            <td>{op.expectedDurationMinutes} min</td>
+                            <td>{(op.requiredSkills || []).join(', ') || '—'}</td>
+                            <td>{op.isQualityCheckpoint ? <span className="badge badge-amber">QC</span> : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              ))}
+              {(sequenceModal.unassignedOperations || []).length > 0 && (
+                <div className="card" style={{ padding: '0.85rem' }}>
+                  <div style={{ fontWeight: 700, marginBottom: '0.45rem' }}>Unassigned Stage Operations</div>
+                  {sequenceModal.unassignedOperations.map((op: any) => (
+                    <div key={op.templateId} style={{ fontSize: '0.84rem' }}>
+                      #{op.sequenceNo} <strong>{op.operationCode}</strong> — {op.operationName}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setSequenceModal(null)}>Close</button>
+            </div>
           </div>
         </div>
       )}
