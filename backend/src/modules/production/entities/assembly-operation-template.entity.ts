@@ -8,6 +8,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { ProductItem } from '../../products/entities/product-item.entity';
+import { AssemblyStage } from './assembly-stage.entity';
 
 @Entity('assembly_operation_template')
 export class AssemblyOperationTemplate {
@@ -59,6 +60,37 @@ export class AssemblyOperationTemplate {
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
+
+  @Column({ name: 'stage_id', type: 'bigint', nullable: true })
+  stageId?: string;
+
+  @ManyToOne(() => AssemblyStage, { nullable: true })
+  @JoinColumn({ name: 'stage_id' })
+  stage?: AssemblyStage;
+
+  @Column({ length: 20, default: '1.0' })
+  version: string;
+
+  @Column({ length: 20, default: 'APPROVED' })
+  status: string; // DRAFT | APPROVED | OBSOLETE
+
+  @Column({ name: 'effective_from', type: 'date', nullable: true })
+  effectiveFrom?: string;
+
+  @Column({ name: 'effective_to', type: 'date', nullable: true })
+  effectiveTo?: string;
+
+  @Column({ name: 'prerequisite_template_ids', type: 'jsonb', default: [] })
+  prerequisiteTemplateIds: string[];
+
+  @Column({ name: 'required_skills', type: 'jsonb', default: [] })
+  requiredSkills: string[];
+
+  @Column({ name: 'stage_weight', type: 'numeric', precision: 6, scale: 2, default: 1 })
+  stageWeight: number;
+
+  @Column({ name: 'checklist_items', type: 'jsonb', default: [] })
+  checklistItems: Array<{ code: string; label: string; required?: boolean }>;
 
   @Column({ name: 'created_by', type: 'int' })
   createdBy: number;

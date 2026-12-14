@@ -95,6 +95,7 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
   const [jcAssignEdits, setJcAssignEdits] = useState<Record<string, { assignedUserId: string; workstation: string }>>({});
   const [jcCompleteEdits, setJcCompleteEdits] = useState<Record<string, { comments: string; duration: string }>>({});
   const [showAttachments, setShowAttachments] = useState(false);
+  const [unitHistoryData, setUnitHistoryData] = useState<any>(null);
 
   const loadOrder = async () => {
     setLoading(true);
@@ -819,21 +820,34 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
                             </div>
                           </td>
                           <td>
-                            {u.status !== 'COMPLETED' && ['RELEASED', 'IN_PRODUCTION'].includes(order.status) && (
+                            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
                               <button
-                                className="btn btn-emerald btn-sm"
+                                className="btn btn-secondary btn-sm"
                                 disabled={busy}
-                                onClick={() =>
-                                  runAction(
-                                    () => api.completeOrderUnits(order.orderId, [u.productionUnitId]),
-                                    `Unit ${u.unitCode} marked completed.`,
-                                  )
-                                }
+                                onClick={async () => {
+                                  try {
+                                    setUnitHistoryData(await api.getUnitAssemblyHistory(u.productionUnitId));
+                                  } catch (ex) { setErr(formatApiError(ex)); }
+                                }}
                               >
-                                Complete Unit
+                                <History size={13} /> Trace
                               </button>
-                            )}
-                            {u.status === 'COMPLETED' && <span className="badge badge-emerald">Done</span>}
+                              {u.status !== 'COMPLETED' && ['RELEASED', 'IN_PRODUCTION'].includes(order.status) && (
+                                <button
+                                  className="btn btn-emerald btn-sm"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    runAction(
+                                      () => api.completeOrderUnits(order.orderId, [u.productionUnitId]),
+                                      `Unit ${u.unitCode} marked completed.`,
+                                    )
+                                  }
+                                >
+                                  Complete Unit
+                                </button>
+                              )}
+                              {u.status === 'COMPLETED' && <span className="badge badge-emerald">Done</span>}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1075,6 +1089,72 @@ export const ProductionOrderDetailModal: React.FC<Props> = ({ orderId, onClose, 
           title={`Attachments — ${order.orderNumber}`}
           onClose={() => setShowAttachments(false)}
         />
+      )}
+
+      {unitHistoryData && (
+        <div className="modal-backdrop">
+          <div className="modal-content" style={{ maxWidth: '920px', width: '95vw', maxHeight: '88vh' }}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  Assembly History — {unitHistoryData.unit?.unitCode} ({unitHistoryData.unit?.vinNumber || 'No VIN'})
+                </h3>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                  Progress: <strong>{unitHistoryData.progress?.progressPercent}%</strong> · Current Stage:{' '}
+                  <strong>{unitHistoryData.progress?.currentStage}</strong> · Total Labour:{' '}
+                  <strong>{unitHistoryData.totalLabourHours} hrs</strong>
+                </div>
+              </div>
+              <button className="btn btn-secondary btn-sm" onClick={() => setUnitHistoryData(null)}><X size={15} /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'grid', gap: '1rem' }}>
+              <div className="card" style={{ padding: '1rem' }}>
+                <h4 style={{ margin: '0 0 0.65rem 0', fontSize: '0.92rem' }}>Operations &amp; Stage Progress</h4>
+                <table className="table">
+                  <thead>
+                    <tr><th>Seq</th><th>Operation</th><th>Stage</th><th>Workstation</th><th>Assignee</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {(unitHistoryData.progress?.jobCards || []).map((jc: any) => (
+                      <tr key={jc.jobCardId}>
+                        <td>{jc.sequenceNo}</td>
+                        <td>{jc.operationCode} — {jc.operationName}</td>
+                        <td>{jc.stage?.stageName || '—'}</td>
+                        <td>{jc.workstation || '—'}</td>
+                        <td>{jc.assignee?.fullName || jc.assignedTeam?.teamName || '—'}</td>
+                        <td><span className="badge badge-cyan">{jc.status}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {(unitHistoryData.labourEntries || []).length > 0 && (
+                <div className="card" style={{ padding: '1rem' }}>
+                  <h4 style={{ margin: '0 0 0.65rem 0', fontSize: '0.92rem' }}>Labour Contributions</h4>
+                  <table className="table">
+                    <thead>
+                      <tr><th>Employee</th><th>Job Card</th><th>Activity</th><th>Hours</th><th>Approval</th></tr>
+                    </thead>
+                    <tbody>
+                      {unitHistoryData.labourEntries.map((le: any) => (
+                        <tr key={le.labourEntryId}>
+                          <td>{le.user?.fullName || le.userId}</td>
+                          <td>{le.jobCard?.jobCardNumber}</td>
+                          <td>{le.activityType}</td>
+                          <td>{le.activeHours} hrs</td>
+                          <td><span className="badge badge-indigo">{le.approvalStatus}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setUnitHistoryData(null)}>Close</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

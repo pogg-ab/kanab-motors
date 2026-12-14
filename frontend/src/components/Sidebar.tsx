@@ -216,6 +216,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isOpe
       permissions: TAB_PERMISSIONS.production,
     },
     {
+      id: 'assembly-operations',
+      label: 'Assembly & Job Cards',
+      module: 'Stages, Workstations & Labour',
+      icon: CheckCircle2,
+      permissions: TAB_PERMISSIONS['assembly-operations'],
+    },
+    {
       id: 'material-execution',
       label: 'Line Feeding & Stores',
       module: 'Picking, Issuance & Returns',

@@ -875,6 +875,8 @@ export class ProductionOrderService {
             jobCardNumber: `JC-${order.orderNumber}-${tpl.operationCode}`,
             orderId,
             templateId: tpl.templateId,
+            stageId: tpl.stageId,
+            templateVersion: tpl.version,
             operationCode: tpl.operationCode,
             operationName: tpl.operationName,
             sequenceNo: tpl.sequenceNo,
@@ -900,6 +902,8 @@ export class ProductionOrderService {
               orderId,
               productionUnitId: u.productionUnitId,
               templateId: tpl.templateId,
+              stageId: tpl.stageId,
+              templateVersion: tpl.version,
               operationCode: tpl.operationCode,
               operationName: tpl.operationName,
               sequenceNo: tpl.sequenceNo,
@@ -913,6 +917,26 @@ export class ProductionOrderService {
             });
             created.push(await this.jobCardRepo.save(jc));
           }
+        }
+      }
+    }
+
+    // Resolve prerequisiteJobCardIds from template prerequisiteTemplateIds
+    const allCards = await this.jobCardRepo.find({ where: { orderId } });
+    for (const tpl of templates) {
+      const prereqTplIds = tpl.prerequisiteTemplateIds || [];
+      if (prereqTplIds.length === 0) continue;
+      const targetCards = allCards.filter((c) => String(c.templateId) === String(tpl.templateId));
+      for (const tc of targetCards) {
+        const resolvedPrereqs = allCards
+          .filter(
+            (c) =>
+              prereqTplIds.map(String).includes(String(c.templateId)) &&
+              (!tc.productionUnitId || !c.productionUnitId || String(c.productionUnitId) === String(tc.productionUnitId)),
+          )
+          .map((c) => c.jobCardId);
+        if (resolvedPrereqs.length > 0) {
+          await this.jobCardRepo.update({ jobCardId: tc.jobCardId }, { prerequisiteJobCardIds: resolvedPrereqs });
         }
       }
     }

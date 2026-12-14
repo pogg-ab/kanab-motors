@@ -34,6 +34,7 @@ import { SparePartsPage } from './pages/spare-parts/SparePartsPage';
 import { CompanyProfilePage } from './pages/settings/CompanyProfilePage';
 import { CkdSkdIntegrationPage } from './pages/ckd-skd/CkdSkdIntegrationPage';
 import { ProductionManagementPage } from './pages/production/ProductionManagementPage';
+import { AssemblyOperationsPage } from './pages/production/AssemblyOperationsPage';
 import { MaterialExecutionPage } from './pages/production/MaterialExecutionPage';
 import { canAccessTab, getFirstAuthorizedTab } from './authz/permissions';
 
@@ -145,6 +146,8 @@ function MainAppContent() {
         return 'Assembly Integration: CKD/SKD Batches, Customs Clearance & Serial Traceability';
       case 'production':
         return 'Manufacturing: Production Planning, BOMs, Orders & Job Cards';
+      case 'assembly-operations':
+        return 'Shop-Floor Execution: Assembly Stages, Workstations, Job Cards & Labour';
       case 'material-execution':
         return 'Manufacturing (WP3): Material Picking, Issuance, Satellite Stores & Variance';
       case 'statement':
@@ -210,6 +213,7 @@ function MainAppContent() {
           {canAccessActiveTab && activeTab === 'inventory' && <InventoryPage />}
           {canAccessActiveTab && activeTab === 'ckd-skd' && <CkdSkdIntegrationPage />}
           {canAccessActiveTab && activeTab === 'production' && <ProductionManagementPage />}
+          {canAccessActiveTab && activeTab === 'assembly-operations' && <AssemblyOperationsPage />}
           {canAccessActiveTab && activeTab === 'material-execution' && <MaterialExecutionPage />}
 
           {/* KMSICAMS-3 Pages */}

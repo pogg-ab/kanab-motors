@@ -10,6 +10,9 @@ import {
 import { ProductionOrder } from './production-order.entity';
 import { ProductionUnit } from './production-unit.entity';
 import { AssemblyOperationTemplate } from './assembly-operation-template.entity';
+import { AssemblyStage } from './assembly-stage.entity';
+import { AssemblyWorkstation } from './assembly-workstation.entity';
+import { AssemblyTeam } from './assembly-team.entity';
 import { AppUser } from '../../auth/entities/app-user.entity';
 
 export enum JobCardStatus {
@@ -18,6 +21,7 @@ export enum JobCardStatus {
   IN_PROGRESS = 'IN_PROGRESS',
   COMPLETED = 'COMPLETED',
   ON_HOLD = 'ON_HOLD',
+  RETURNED_FOR_CORRECTION = 'RETURNED_FOR_CORRECTION',
   CANCELLED = 'CANCELLED',
 }
 
@@ -98,6 +102,51 @@ export class JobCard {
 
   @Column({ name: 'completed_by', type: 'int', nullable: true })
   completedBy?: number;
+
+  @Column({ name: 'stage_id', type: 'bigint', nullable: true })
+  stageId?: string;
+
+  @ManyToOne(() => AssemblyStage, { nullable: true })
+  @JoinColumn({ name: 'stage_id' })
+  stage?: AssemblyStage;
+
+  @Column({ name: 'workstation_id', type: 'bigint', nullable: true })
+  workstationId?: string;
+
+  @ManyToOne(() => AssemblyWorkstation, { nullable: true })
+  @JoinColumn({ name: 'workstation_id' })
+  workstationEntity?: AssemblyWorkstation;
+
+  @Column({ name: 'assigned_team_id', type: 'bigint', nullable: true })
+  assignedTeamId?: string;
+
+  @ManyToOne(() => AssemblyTeam, { nullable: true })
+  @JoinColumn({ name: 'assigned_team_id' })
+  assignedTeam?: AssemblyTeam;
+
+  @Column({ name: 'template_version', length: 20, nullable: true })
+  templateVersion?: string;
+
+  @Column({ name: 'prerequisite_job_card_ids', type: 'jsonb', default: [] })
+  prerequisiteJobCardIds: string[];
+
+  @Column({ name: 'hold_reason', type: 'text', nullable: true })
+  holdReason?: string;
+
+  @Column({ name: 'correction_reason', type: 'text', nullable: true })
+  correctionReason?: string;
+
+  @Column({ name: 'issues_encountered', type: 'text', nullable: true })
+  issuesEncountered?: string;
+
+  @Column({ name: 'checklist_responses', type: 'jsonb', default: [] })
+  checklistResponses: Array<{ code: string; label: string; checked: boolean; notes?: string }>;
+
+  @Column({ name: 'installed_serial_ids', type: 'jsonb', default: [] })
+  installedSerialIds: string[];
+
+  @Column({ name: 'total_labour_minutes', type: 'int', default: 0 })
+  totalLabourMinutes: number;
 
   @Column({ name: 'created_by', type: 'int' })
   createdBy: number;

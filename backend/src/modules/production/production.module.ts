@@ -2,11 +2,13 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProductionController } from './production.controller';
 import { MaterialExecutionController } from './material-execution.controller';
+import { AssemblyOperationsController } from './assembly-operations.controller';
 import { BomManagementService } from './services/bom-management.service';
 import { ProductionPlanningService } from './services/production-planning.service';
 import { ProductionOrderService } from './services/production-order.service';
 import { MaterialAvailabilityService } from './services/material-availability.service';
 import { MaterialExecutionService } from './services/material-execution.service';
+import { AssemblyOperationsService } from './services/assembly-operations.service';
 import { ProductionPlan } from './entities/production-plan.entity';
 import { ProductionPlanLine } from './entities/production-plan-line.entity';
 import { ProductionPlanRevision } from './entities/production-plan-revision.entity';
@@ -19,6 +21,14 @@ import { ProductionUnit } from './entities/production-unit.entity';
 import { ProductionUnitVinHistory } from './entities/production-unit-vin-history.entity';
 import { AssemblyOperationTemplate } from './entities/assembly-operation-template.entity';
 import { JobCard } from './entities/job-card.entity';
+import { AssemblyStage } from './entities/assembly-stage.entity';
+import { AssemblyWorkstation } from './entities/assembly-workstation.entity';
+import { AssemblyTeam } from './entities/assembly-team.entity';
+import { AssemblyTeamMember } from './entities/assembly-team-member.entity';
+import { JobCardStatusHistory } from './entities/job-card-status-history.entity';
+import { JobCardAssignmentHistory } from './entities/job-card-assignment-history.entity';
+import { JobCardWorkSession } from './entities/job-card-work-session.entity';
+import { JobCardLabourEntry } from './entities/job-card-labour-entry.entity';
 import { MaterialPickingList } from './entities/material-picking-list.entity';
 import { MaterialPickingListLine } from './entities/material-picking-list-line.entity';
 import { MaterialIssue } from './entities/material-issue.entity';
@@ -57,6 +67,14 @@ import { AuditModule } from '../audit/audit.module';
       ProductionUnitVinHistory,
       AssemblyOperationTemplate,
       JobCard,
+      AssemblyStage,
+      AssemblyWorkstation,
+      AssemblyTeam,
+      AssemblyTeamMember,
+      JobCardStatusHistory,
+      JobCardAssignmentHistory,
+      JobCardWorkSession,
+      JobCardLabourEntry,
       MaterialPickingList,
       MaterialPickingListLine,
       MaterialIssue,
@@ -81,13 +99,14 @@ import { AuditModule } from '../audit/audit.module';
     InventoryModule,
     AuditModule,
   ],
-  controllers: [ProductionController, MaterialExecutionController],
+  controllers: [ProductionController, MaterialExecutionController, AssemblyOperationsController],
   providers: [
     BomManagementService,
     ProductionPlanningService,
     ProductionOrderService,
     MaterialAvailabilityService,
     MaterialExecutionService,
+    AssemblyOperationsService,
   ],
   exports: [
     BomManagementService,

@@ -2511,6 +2511,52 @@ export const api = {
   updateJobCardStatus: (jobCardId: string, data: { status: string; completionComments?: string; actualDurationMinutes?: number }) =>
     apiClient.patch<any>(`/production/job-cards/${jobCardId}/status`, data).then((r) => r.data),
 
+  // Assembly Operations, Job Cards & Labour Management
+  getAssemblyStages: (itemId?: string) =>
+    apiClient.get<any[]>('/production/assembly/stages', { params: itemId ? { itemId } : undefined }).then((r) => r.data),
+  createAssemblyStage: (data: any) =>
+    apiClient.post<any>('/production/assembly/stages', data).then((r) => r.data),
+  updateAssemblyStage: (id: string, data: any) =>
+    apiClient.put<any>(`/production/assembly/stages/${id}`, data).then((r) => r.data),
+  getAssemblySequence: (itemId?: string) =>
+    apiClient.get<any>('/production/assembly/sequence', { params: itemId ? { itemId } : undefined }).then((r) => r.data),
+  approveOperationTemplate: (id: string) =>
+    apiClient.post<any>(`/production/assembly/templates/${id}/approve`).then((r) => r.data),
+  cloneOperationTemplate: (id: string, version: string) =>
+    apiClient.post<any>(`/production/assembly/templates/${id}/clone`, { version }).then((r) => r.data),
+  getWorkstations: (params?: { status?: string; stageId?: string; productionLine?: string }) =>
+    apiClient.get<any[]>('/production/assembly/workstations', { params }).then((r) => r.data),
+  createWorkstation: (data: any) =>
+    apiClient.post<any>('/production/assembly/workstations', data).then((r) => r.data),
+  updateWorkstation: (id: string, data: any) =>
+    apiClient.put<any>(`/production/assembly/workstations/${id}`, data).then((r) => r.data),
+  getWorkstationWorkload: (id: string) =>
+    apiClient.get<any>(`/production/assembly/workstations/${id}/workload`).then((r) => r.data),
+  getAssemblyTeams: () =>
+    apiClient.get<any[]>('/production/assembly/teams').then((r) => r.data),
+  createAssemblyTeam: (data: any) =>
+    apiClient.post<any>('/production/assembly/teams', data).then((r) => r.data),
+  addAssemblyTeamMember: (teamId: string, data: any) =>
+    apiClient.post<any>(`/production/assembly/teams/${teamId}/members`, data).then((r) => r.data),
+  getJobCardDetail: (id: string) =>
+    apiClient.get<any>(`/production/assembly/job-cards/${id}`).then((r) => r.data),
+  assignJobCardDetailed: (id: string, data: any) =>
+    apiClient.patch<any>(`/production/assembly/job-cards/${id}/assign-detailed`, data).then((r) => r.data),
+  transitionJobCard: (id: string, data: any) =>
+    apiClient.patch<any>(`/production/assembly/job-cards/${id}/transition`, data).then((r) => r.data),
+  recordJobCardLabour: (id: string, data: any) =>
+    apiClient.post<any>(`/production/assembly/job-cards/${id}/labour`, data).then((r) => r.data),
+  getLabourEntries: (params?: { orderId?: string; userId?: number; approvalStatus?: string }) =>
+    apiClient.get<any[]>('/production/assembly/labour', { params }).then((r) => r.data),
+  approveLabourEntry: (id: string, data: { approvalStatus: 'APPROVED' | 'REJECTED'; remarks?: string }) =>
+    apiClient.patch<any>(`/production/assembly/labour/${id}/approve`, data).then((r) => r.data),
+  getUnitProgress: (unitId: string) =>
+    apiClient.get<any>(`/production/assembly/units/${unitId}/progress`).then((r) => r.data),
+  getUnitAssemblyHistory: (unitId: string) =>
+    apiClient.get<any>(`/production/assembly/units/${unitId}/history`).then((r) => r.data),
+  getAssemblySupervisorDashboard: (params?: { orderId?: string; status?: string; workstation?: string; assignedUserId?: number }) =>
+    apiClient.get<any>('/production/assembly/supervisor-dashboard', { params }).then((r) => r.data),
+
   // ============================================================================
   // Package 3 (KMSICAMS-21): Material Reservation, Kitting, Line Feeding & Satellite Store
   // ============================================================================
