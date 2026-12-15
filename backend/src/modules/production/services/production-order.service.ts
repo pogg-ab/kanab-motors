@@ -860,16 +860,25 @@ export class ProductionOrderService {
     if (!order) throw new NotFoundException(`Production order #${orderId} not found`);
 
     let templates = await this.templateRepo.find({
-      where: { itemId: order.itemId, isActive: true },
-      order: { sequenceNo: 'ASC' },
+      where: { itemId: order.itemId, isActive: true, status: 'APPROVED' },
+      order: { sequenceNo: 'ASC', templateId: 'DESC' },
     });
     if (templates.length === 0) {
       templates = await this.templateRepo
         .createQueryBuilder('t')
-        .where('t.itemId IS NULL AND t.isActive = true')
+        .where("t.itemId IS NULL AND t.isActive = true AND t.status = 'APPROVED'")
         .orderBy('t.sequenceNo', 'ASC')
+        .addOrderBy('t.templateId', 'DESC')
         .getMany();
     }
+    // Keep only one approved version per operationCode (latest templateId) to prevent duplicate job_card_number
+    const seenOpCodes = new Set<string>();
+    templates = templates.filter((t) => {
+      const key = `${t.operationCode}::${t.trackingMode}`;
+      if (seenOpCodes.has(key)) return false;
+      seenOpCodes.add(key);
+      return true;
+    });
     if (templates.length === 0) {
       return [];
     }

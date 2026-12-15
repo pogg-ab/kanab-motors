@@ -1,6 +1,6 @@
 # End-to-End Testing Guide: Package 4 – Assembly Operations, Job Cards & Labour Management
 
-This guide provides detailed, step-by-step test cases (`TC-1.1` through `TC-11.3`), exact UI navigation paths, **every form field and sample value to insert**, negative validation tests, and expected results covering **Sections 2.1 through 2.11** of **Package 4 (Assembly Operations, Job Cards & Labour Management)** in the **KANAB Motors ERP**.
+This guide provides detailed, step-by-step test cases (`TC-1.1` through `TC-11.1`, 22 test cases across 11 suites), exact UI navigation paths, **every form field and sample value to insert**, negative validation tests, and expected results covering **Sections 2.1 through 2.11** of **Package 4 (Assembly Operations, Job Cards & Labour Management)** in the **KANAB Motors ERP**.
 
 ---
 
@@ -47,31 +47,22 @@ Before testing **Package 4**, ensure the following baseline data exists from **W
 
 ## Test Suite 1: Assembly Stage & Operation Template Management (Section 2.1)
 
-### TC-1.1: Create Assembly Stages
+### TC-1.1: Create, Edit & Activate/Deactivate Assembly Stages
 * **Navigation:** **Assembly & Job Cards → Assembly Stages** tab.
 * **Steps:**
-  1. Click **New Assembly Stage** and enter:
+  1. Click **Add Assembly Stage** and enter:
      * **Stage Code:** `STG-01-CHASSIS`
      * **Stage Name:** `Chassis & Frame Prep`
      * **Sequence No:** `1`
      * **Vehicle Model (Optional):** `VEH-KANAB-EV1 — KANAB EV1 Sedan`
      * **Responsible Department:** `Mechanical Assembly`
      * **Description:** `Primary frame mounting and axle sub-assembly`
-  2. Click **Create Stage**.
-  3. Repeat to create Stage 2:
-     * **Stage Code:** `STG-02-POWERTRAIN`
-     * **Stage Name:** `Powertrain & HV Battery`
-     * **Sequence No:** `2`
-     * **Vehicle Model:** `VEH-KANAB-EV1 — KANAB EV1 Sedan`
-     * **Responsible Department:** `Electrical & Powertrain`
-  4. Repeat to create Stage 3:
-     * **Stage Code:** `STG-03-QC`
-     * **Stage Name:** `Final Quality Inspection`
-     * **Sequence No:** `3`
-     * **Vehicle Model:** `VEH-KANAB-EV1 — KANAB EV1 Sedan`
-     * **Responsible Department:** `Quality Assurance`
+  2. Click **Save Stage**.
+  3. Repeat to create Stage 2 (`STG-02-POWERTRAIN` — `Powertrain & HV Battery`, Seq `2`, `Electrical & Powertrain`) and Stage 3 (`STG-03-QC` — `Final Quality Inspection`, Seq `3`, `Quality Assurance`).
+  4. Click **Edit** on `STG-01-CHASSIS`, update **Description**, and click **Update Stage**.
+  5. Click **Deactivate** on a stage, verify status changes to `INACTIVE`, then click **Activate** to restore `ACTIVE`.
 * **Expected Result:**
-  * All 3 stages appear in **Assembly Stages** sorted by `Sequence No` (`1`, `2`, `3`).
+  * All 3 stages appear in **Assembly Stages** sorted by `Sequence No` (`1`, `2`, `3`), and **Edit / Activate / Deactivate** updates persist cleanly.
 
 ### TC-1.2: Create Versioned Operation Templates with Prerequisites, Skills & Checklists
 * **Navigation:** **Production & BOM → Operation Templates** tab.
@@ -301,11 +292,9 @@ Before testing **Package 4**, ensure the following baseline data exists from **W
 * **Steps:**
   1. Filter by **Production Order:** `MO-2026-001`.
   2. Filter by **Current Assembly Stage:** `STG-02-POWERTRAIN`.
+  3. Click **Assembly History** on Unit `PU-MO-2026-001-001` (`KANAB2026EV001`).
 * **Expected Result:**
-  * Displays Unit `PU-MO-2026-001-001` (`KANAB2026EV001`) with:
-    * Current stage `STG-02-POWERTRAIN`
-    * Overall weighted completion `%` (updated as operations complete)
-    * Completed vs. total job cards count, active/held/delayed flags.
+  * Displays Unit `PU-MO-2026-001-001` (`KANAB2026EV001`) with current stage `STG-02-POWERTRAIN`, weighted completion `%`, completed vs. total operations, and opens the **VIN Assembly History** modal directly from the row action.
 
 ---
 
@@ -357,7 +346,7 @@ Before testing **Package 4**, ensure the following baseline data exists from **W
 ## Test Suite 11: End-to-End VIN Assembly History & Traceability (Section 2.11)
 
 ### TC-11.1: Inspect Complete VIN Assembly History
-* **Navigation:** **Production & BOM → Production Orders →** open `MO-2026-001` → **Production Units & VINs** tab.
+* **Navigation:** **Assembly & Job Cards → Vehicle / VIN Progress** (or **Production & BOM → Production Orders →** open `MO-2026-001` → **Production Units & VINs** tab).
 * **Steps:**
   1. Click **Assembly History** on Unit `PU-MO-2026-001-001` (`KANAB2026EV001`).
 * **Expected Result:**
