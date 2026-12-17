@@ -1510,7 +1510,7 @@ export const AssemblyOperationsPage: React.FC = () => {
                     <tr><th>Seq</th><th>Operation</th><th>Workstation</th><th>Status</th><th>Installed Serials</th><th>Hold / Correction</th></tr>
                   </thead>
                   <tbody>
-                    {(vinHistoryModal.progress?.operations || []).map((op: any) => (
+                    {(vinHistoryModal.progress?.jobCards || vinHistoryModal.progress?.operations || []).map((op: any) => (
                       <tr key={op.jobCardId}>
                         <td>{op.sequenceNo}</td>
                         <td><strong>{op.operationCode}</strong> — {op.operationName}</td>
