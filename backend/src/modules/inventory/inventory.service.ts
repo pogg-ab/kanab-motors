@@ -787,7 +787,7 @@ export class InventoryService {
       VALUES ('STOCK_BALANCE', $1, 'UPDATE', $2, $3::jsonb)
       `,
       [
-        `${params.warehouseId}:${params.itemId}`,
+        Number(params.orderId || params.itemId),
         params.userId || 1,
         JSON.stringify({
           event: 'INVENTORY_RESERVE',
@@ -819,7 +819,7 @@ export class InventoryService {
       VALUES ('STOCK_BALANCE', $1, 'UPDATE', $2, $3::jsonb)
       `,
       [
-        `${params.warehouseId}:${params.itemId}`,
+        Number(params.orderId || params.itemId),
         params.userId || 1,
         JSON.stringify({
           event: 'INVENTORY_RESERVE_RELEASE',
