@@ -20,11 +20,16 @@
 | 7 | Import Pipeline & Reports | Baseline Exchange Rates (NBE) |
 | 8 | Import Requisitions | New Import Requisition → Submit for Approval → Approve Requisition |
 | 9 | Import Requisitions | Convert to PO → Generate Purchase Order |
-| 10 | Purchase Orders | Review terms and lines → Save payment schedule → Submit PO → Confirm |
+| 10 | Purchase Orders | Check terms, agreements, payment schedule and permits → Verify Commercial Readiness → Submit PO → Confirm → Print |
+| Optional | [Additional demonstrations](#additional-demonstrations) | Customer types, tax rules, product variants, bulk imports, rejection, direct PO and amendment |
 
 Pages 2–4 and step 5.4 are under **Governance & Controls**. Steps 5.1–5.3 are under **Master Registries**. Steps 6–10 are under **Import Logistics**.
 
 **Before presenting** — Use a test database. The sample company, registration and banking details are fictional. If the environment already has a configured company, show its existing settings and skip saving replacements. Have one customer with an audit entry ready. On repeat runs, reuse the demo records or replace `01` with a fresh suffix in unique identifiers.
+
+**Prepare the files** — Have three clearly marked demo PDFs ready for the proforma invoice, commercial agreement and permit. Use PI-DEMO-01, CONTRACT-DEMO-01 and PERMIT-DEMO-01 respectively. The invoice and agreement should show Demo Gulf Vehicle Exports 01, one pickup, USD 25,000, FOB Jebel Ali and the 30/70 payment split. Use the references from your run if they differ.
+
+**Presentation route** — Follow steps 1–10 for a single order. Use the additional demonstrations on separate test records so they do not change the shipment quantity or status of the main PO.
 
 ## 1. Sign In
 
@@ -159,6 +164,21 @@ Open **Create Role** if the IT representative wants to see a custom department r
 
 Click **Create Role** in the test environment. Select the new role in the role matrix and confirm that customer viewing is enabled and customer creation is disabled.
 
+### 3.6 Prepare department accounts
+
+Before the meeting, search **Corporate Users** by username. Reuse available demo accounts. For each missing account, repeat step 3.1 with the values below. Generate a separate temporary password for each user, keep first-login password change enabled and retain the assigned role's default permissions. Complete the first login privately before presenting.
+
+| Full Name | Username | Corporate Email | Assigned Primary Role | Action to check |
+|---|---|---|---|---|
+| Hana Bekele Demo 01 | hana_sales_01 | hana.sales01@example.com | SALES_MANAGER | Find the account created in step 3.1 and open Customers & Dealers |
+| Demo Inventory Lead | inventory_demo01 | inventory01@example.com | INVENTORY | Create product, warehouse and vehicle records |
+| Demo Import Buyer | buyer_demo01 | buyer01@example.com | PROCUREMENT | Register supplier, create requisition and submit PO |
+| Demo Order Approver | approver_demo01 | approver01@example.com | APPROVER | Approve requisition and confirm PO |
+| Demo Finance Manager | finance_demo01 | finance01@example.com | FINANCE_MANAGER | Review company banking and payment access |
+| Demo Yard Manager | yard_demo01 | yard01@example.com | WAREHOUSE_MANAGER | Check vehicle status and receiving access |
+
+Use the administrator for company setup, user management and audit. Sign in with the relevant demo account at each handoff. Check the actual menus once before presenting. The default Procurement role includes landed-cost entry and allocation for Phase 2. Use that account for the cost screens while Finance reviews the figures. Warehouse handles receipt.
+
 ## 4. Audit Trail Logs
 
 **Presenter line** — “If someone asks who changed a customer record, we can use the record ID and the activity history to investigate.”
@@ -224,7 +244,7 @@ Check the available dropdown values. In a fresh test database, use the following
 |---|---|---|
 | + Category | IMPORTED_VEHICLE | + Add Category |
 | + Brand | Toyota | + Add Brand |
-| + Color | Silver Metallic | + Add Color |
+| + Color | Silver Metallic, swatch #C0C0C0 | + Add Color |
 | + Tax Rate | Review the available VAT configurations. Use the existing demo VAT entry if available. | Close after review |
 
 If a test VAT entry is needed, open **+ Tax Rate**. Enter **Demo VAT 01** for Tax Name, **15** for Rate %, **VAT (Value Added)** for Tax Type, **IMPORTED_VEHICLE** for Applicable Category / Vehicle, **ALL** for Applicable Customer Type and **Demo pickup VAT** for Description. Click **+ Add Tax**. This is sample pricing data for the test database.
@@ -272,6 +292,8 @@ Search for **KMD12345XRA000001** and **ENGKM000001** separately. If the matching
 Click **Confirm Registration**. Select the warehouse and **RECEIVED** status, then search by the VIN. Open the matching row and show the product, chassis, engine, location and lifecycle status. Search by engine number to show that it retrieves the same unit.
 
 **Presenter line** — “This pickup is already in the yard. We’ll use the same model code to order another unit. The warehouse will record the second chassis when that shipment arrives.”
+
+**Release the existing vehicle for sale** — After the demo inspection, clear the RECEIVED filter and search again for **KMD12345XRA000001**. Click **Status** (Update Lifecycle Status). Set **Vehicle Lifecycle Status** to **AVAILABLE_FOR_SALE** and **Current Warehouse Location** to the same receiving yard. Click **Save Changes**. Filter by AVAILABLE_FOR_SALE and search the VIN to verify the change. Keep the second pickup for shipment receipt.
 
 ### 5.4 IT — Trace the saved records
 
@@ -340,7 +362,18 @@ Click **Add Currency** only when adding a missing rate. At the sample rate, USD 
 | Lead Time (days) | 30 |
 | Demand Assumptions / Rationale | One unit requested for the next sales cycle |
 
-Select **View Live Stock & Pipeline Review** on the line. Show the quantities already in stock and on order. Close the review, check the estimated total of **USD 25,000**, then click **Create Draft Requisition**.
+Select **View Live Stock & Pipeline Review** on the product line. The screen also opens from a saved requisition using **Review Stock**.
+
+| Inventory Demand & Pipeline Review | What to show |
+|---|---|
+| On-Hand Stock and Available Stock | Compare the physical balance with units free for sale. Check the selected model and warehouse records if they differ. |
+| Open PO Pipeline | Identify quantities already ordered and still outstanding. |
+| Pending Requisitions in Pipeline | Check whether another department already requested this pickup. |
+| Total Anticipated Inventory Supply | Read the displayed supply figure before committing to another order. |
+| Minimum Order Safety Buffer | Compare the displayed threshold with the model's reorder level of 2. |
+| Recommended Order Quantity | Read the recommendation or sufficient-stock message. Explain any difference from the demo request of one unit using the displayed balances and demand assumption. |
+
+Close the review, check the estimated total of **USD 25,000**, then click **Create Draft Requisition**. Record its number before switching users.
 
 ### 8.3 Submit and approve
 
@@ -410,12 +443,69 @@ Use the two existing milestones. Fill in both due dates before confirmation. The
 
 Click **Save Complete Schedule (100%)**. Reopen the order and verify both due dates. These are planned payments. No funds move during this demonstration.
 
-### 10.4 Submit and confirm
+### 10.4 Attach the proforma invoice and commercial agreement
+
+In the draft order details expand **Import Terms, Extended Commercial Controls & Payment Schedules → PO Agreements & Proforma Attachments**. Under **Upload New Supporting Document**, complete one upload per row.
+
+| Document Type / Label | Choose File | Verify before leaving |
+|---|---|---|
+| Proforma Invoice | PI-DEMO-01.pdf | Reference and date match step 10.2. Supplier, model and USD 25,000 agree with the PO. |
+| Commercial Contract | CONTRACT-DEMO-01.pdf | Contract reference, ports, lead time and payment split agree with the saved terms. |
+
+Click **Upload Attachment** after choosing each file. Reopen both attachments from the list. Check that they belong to the PO number recorded in step 9.
+
+### 10.5 Register and review import permits
+
+Open **Regulatory Compliance**. Read **Applicable Regulatory Checklist for this PO**. Identify which rules apply at PO confirmation, payment, shipment and customs. Use the exact type and issuing authority required by the configured rule. The following sample demonstrates entry when the demo database has no matching record.
+
+Click **Add Requirement**.
+
+| Input | Demo value |
+|---|---|
+| Clearance / Permit Type | Import Permit |
+| Issuing Authority | Demo Import Authority |
+| Application Reference # | APP-DEMO-01 |
+| Document Reference # | PERMIT-DEMO-01 |
+| Expiry Date | Today + 90 calendar days |
+
+1. Click **Save Requirement**. Locate the PENDING row. If the row already exists, open it instead of creating a duplicate.
+2. In the expanded **Applicable Regulatory Checklist & Import Permits** section, edit the pending record if dates are needed. Enter today's date for applicationDate, submissionDate and issueDate for the same-day example. Keep the expiry date above. Click **Save Permit Record**.
+3. Click **Evidence** for this permit. Use **Import Permit** as the document label and choose **PERMIT-DEMO-01.pdf**. Click **Upload Attachment** and verify it opens.
+4. With an authorized approver, check the authority, reference, evidence and validity dates. Return to **Regulatory Compliance**, click **Mark Approved** and verify APPROVED. Repeat for each applicable confirmation requirement.
+5. Review the other available types, including National Bank FX Approval, Pre-Shipment Inspection Certificate and Customs Transit Clearance. Record the actual checklist items still due for Phase 2. A sample permit only satisfies a rule when its type and authority match.
+
+### 10.6 Verify commercial readiness
+
+Return to **Lines & Commercial Terms** and click **Verify Commercial Readiness** while the PO is still editable. Wait for the result. If a check fails, correct the named field and rerun verification before submitting.
+
+| Check | What to confirm |
+|---|---|
+| Commercial terms | FOB, SEA, both ports, destination Ethiopia, payment terms and active company bank |
+| Product line | One pickup, saved UOM, item description, USD 25,000 and any codes required by configured rules |
+| Inspection | Instructions entered when inspection is checked |
+| T/T schedule | 30% and 70% total 100%. Both due dates saved and first milestone marked as advance. |
+| Compliance | Required PO confirmation permits are approved, valid and supported by any required evidence. |
+
+### 10.7 Submit and confirm
 
 1. Review the regulatory checklist. If the demo environment requires a permit or supporting evidence at PO confirmation, have the authorized reviewer complete that requirement first.
 2. Return to the **Draft** list. On the same order, click **Submit PO**. Find it under **Submitted**.
 3. With the approver account, check the PO number and total, then click **Confirm** (tooltip **Confirm & Authorize PO**).
 4. Open **Confirmed**, search for the same number and verify **CONFIRMED**. If validation fails, read the displayed message and check the line description, UOM, ports, bank, payment dates and any required approvals.
+
+### 10.8 Print and check the confirmed order
+
+In **Purchase Orders → Confirmed**, find the PO number from step 9. Click the printer icon **Print Client-Format Purchase Order**. Check the importer and supplier, order number and date, currency, model, quantity, unit rate, amount in words, bank, delivery and payment terms against the saved order. Confirm the total is **USD 25,000**.
+
+Select **Print / Save as PDF**. Choose the PDF destination in the print dialog and save a demo copy using the actual PO number as the filename. Reopen it and check that the lines and totals are legible.
+
+**Phase 1 completion check**
+
+- [ ] Customer code, product code and existing yard VIN can be retrieved.
+- [ ] The requisition shows Converted and the matching PO shows Confirmed.
+- [ ] Invoice and agreement open. Applicable PO confirmation permits and commercial checks have passed.
+- [ ] The printed PO matches one USD 25,000 vehicle. The USD 7,500 and USD 17,500 installments are planned.
+- [ ] The PO still has one unit available for shipment. Record the references below for [Phase 2](PHASE_2_SHIPMENT_DEMO.md).
 
 **Closing line** — “The original request for one pickup is now linked to a confirmed USD 25,000 purchase order. The buyer and approver can trace the quantity, commercial terms and planned payments before Logistics starts shipment tracking.”
 
@@ -430,3 +520,116 @@ Click **Save Complete Schedule (100%)**. Reopen the order and verify both due da
 | Existing yard vehicle | KMD12345XRA000001 / ENGKM000001 |
 | Reserved demo identifiers for Phase 2 receipt | KMD12345XRA000002 / ENGKM000002 |
 | Confirmed amount | USD 25,000 |
+
+## Additional demonstrations
+
+Use these examples when the IT representative asks about other order routes, data entry or corrections. Keep the main PO and its two vehicle identifiers reserved for the walkthrough. All values below are fictional.
+
+### A. Direct and government customer registration
+
+Open **Customers & Dealers → Register Customer / Dealer** for each example. The Dealer example is in step 5.1.
+
+| Field | Retail customer | Government customer |
+|---|---|---|
+| Customer Category | Direct / POS | Government |
+| Full Name / Organization Name | Sara Demo | Demo Municipal Fleet Office |
+| Mobile Number | +251911000022 | +251911000023 |
+| TIN Number | Leave blank | 0012345603 |
+| Region | Addis Ababa | Addis Ababa |
+| Contact Person | Sara Demo | Dawit Demo |
+| Email Address | sara22@example.com | fleet23@example.com |
+| Business / Occupation | Engineer | Fleet administration |
+| Preferred Contact Method | Phone Call | Email |
+| Address / Town | Bole, Addis Ababa | Kirkos, Addis Ababa |
+| Withholding Tax (WHT) Applicable | Unchecked | Checked for this scenario |
+| Bank accounts | Leave empty | Leave empty |
+
+Click **Register Customer** for each. Search by phone and verify two distinct customer codes. For a validation example, try a nine-digit TIN on the government form before correcting it to the ten-digit value above.
+
+### B. VAT, excise duty and withholding tax
+
+In **Product Master Data → + Tax Rate**, first inspect existing rules. In an isolated demo database use **+ Add Tax** for each missing example. Reuse the VAT entry from step 5.2. These percentages are sample inputs for showing applicability.
+
+| Tax Name | Rate % | Tax Type | Applicable Category / Vehicle | Applicable Customer Type | Description |
+|---|---:|---|---|---|---|
+| Demo VAT 01 | 15 | VAT | IMPORTED_VEHICLE | ALL | Demo pickup VAT |
+| Demo Excise 01 | 5 | Excise Duty | THREE_WHEELER | ALL | Demo three-wheeler rule |
+| Demo WHT 01 | 2 | WHT | IMPORTED_VEHICLE | WHT_ONLY | Demo withholding customers |
+
+Reopen the list and compare the category and customer restrictions. Show the WHT flag on the dealer and the unchecked flag on the retail account. Check the calculated amounts later in the sales invoice workflow.
+
+### C. Other product classifications
+
+Use **Product Master Data → New Product Item** once per example. Step 5.2 covers the imported pickup. Add missing categories through **+ Category** first. Use the configured single-item UoM for each model or part and a registered kit UoM for kits when available.
+
+| Item Code | Item Name | Vehicle Category | Product Classification | Selling Price (ETB) | Weight (kg) |
+|---|---|---|---|---:|---:|
+| DEMO-3W-01 | Demo Local Three-Wheeler | THREE_WHEELER | Finished Vehicle (VEHICLE) | 480000 | 380 |
+| DEMO-EV-01 | Demo Electric Hatchback | ELECTRIC_VEHICLE | Finished Vehicle (VEHICLE) | 3200000 | 1600 |
+| DEMO-CKD-01 | Demo Complete Knockdown Kit | LOCAL_ASSEMBLY | CKD Kit (CKD_KIT) | 260000 | 340 |
+| DEMO-SKD-01 | Demo Semi Knockdown Kit | LOCAL_ASSEMBLY | SKD Kit (SKD_KIT) | 300000 | 360 |
+| DEMO-PART-01 | Demo Oil Filter | SPARE_PARTS | Spare Part (SPARE_PART) | 900 | 0.5 |
+
+Set **Reorder Level** to 2 for each. Leave optional brand and colour blank unless a matching demo value exists. Select the applicable configured VAT entry when available. Use these additional specifications.
+
+- **Local vehicle** — Model Specifics: locally assembled passenger three-wheeler. Enter 2026, ICE, Brand New, Petrol and 200 cc. Leave battery and range empty.
+- **EV** — Enter 2026, BEV, Brand New and Electric. Use 100 kW motor capacity, 50 kWh battery and 350 km range.
+- **Kits and parts** — Use the item name as Model Specifics. Leave optional whole-vehicle specifications blank where possible.
+
+Click **Register Item** and search by code after each save. Point out that a finished vehicle gets a VIN while the kits enter the production workflow.
+
+### D. Bulk vehicle registration
+
+Use **Vehicle Units & Chassis** with the optional DEMO-3W-01 model from example C. Each successful import adds physical units. Use unused identifiers and review the import report before retrying any rejected row.
+
+**Bulk Import CSV** — Select DEMO-3W-01 for **Target Product Model** and the active demo yard for **Destination Warehouse**. Paste these rows into **CSV Data Rows** without a header.
+
+```csv
+KMD12345XRA000011,ENGKM000011,CSV demo batch 01
+KMD12345XRA000012,ENGKM000012,CSV demo batch 01
+```
+
+Click **Validate & Import Batch**. Expect two successful rows on a clean run. Search both VINs and confirm their location.
+
+**Excel Import** — Select DEMO-3W-01 and the **Intake Warehouse**. Click **Download Template (.xlsx)**, retain the template headers and replace any sample rows with these two records.
+
+| Chassis Number | Engine Number | Production / Import Info |
+|---|---|---|
+| KMD12345XRA000013 | ENGKM000013 | Excel demo batch 01 |
+| KMD12345XRA000014 | ENGKM000014 | Excel demo batch 01 |
+
+Choose the saved workbook. Check that **Parsed Preview** contains exactly two rows and that the identifiers match. Click **Import 2 Units from Excel** and check the report. Search the imported VINs.
+
+### E. Requisition rejection, correction and resubmission
+
+1. As Procurement, repeat steps 8.1–8.2 on a separate request. Enter **Demo correction exercise** as the justification and submit it. Record the new request number.
+2. As Approver, open **Submitted** and find that number. Choose **Reject Requisition**. Enter **Explain the additional demand and proposed delivery date** and click **Confirm Rejection**.
+3. As Procurement, clear the status filter, search by number and open the REJECTED request. Show the rejection reason. Click **Edit**, set delivery to today + 45 days and enter **One additional unit requested for a demo fleet delivery in 45 days**. Click **Save Changes**.
+4. Click **Submit for Approval** on the same request. As Approver, review the revised fields and click **Approve Requisition**. Verify APPROVED. Leave this example unconverted.
+
+### F. Direct purchase order without a requisition
+
+Open **Purchase Orders → New Purchase Order**. Use this route as a separate example. To show the form without adding another order, use **Cancel** before saving. To rehearse amendment, save the separate order and retain its new number.
+
+| Input | Demo value |
+|---|---|
+| Foreign Supplier / Vendor | Demo Gulf Vehicle Exports 01 |
+| Importer License / Division | Demo Vehicle Imports 01 |
+| Order Currency / PO Date | USD / today |
+| Incoterms / Shipment Mode | FOB / SEA Container |
+| Port of Loading / Port of Discharge | Jebel Ali, UAE / Djibouti |
+| Payment Terms Agreement | 30% advance by T/T, 70% against bill of lading |
+| Delivery Lead Time (Days) | 30 |
+| Designated Importer Bank Account | Demo Trade Bank, USD account ending 0001 |
+| Product / Purpose | KM-HLX-DC-01 / GENERAL_PURCHASE |
+| HSN/SAC | Use the classification code from the demo supplier's paperwork. Check any prefilled value against that document. |
+| Qty / UOM / Unit Price | 1 / same registered unit as step 5.2 / 25000 |
+| Line Total | USD 25,000 calculated |
+
+Click **Create Purchase Order**. Find the new DRAFT. Use steps 10.1–10.8 with separate references PI-DIRECT-01, CONTRACT-DIRECT-01 and PERMIT-DIRECT-01 and corresponding demo files. If no T/T schedule exists, add the two rows in the extended contractual schedule using step 10.3. Verify the total is 100% before saving.
+
+### G. Amendment and cancellation
+
+**Amend an issued PO** — Use only the separate confirmed order from example F, before shipment allocation or receipt. Open the extended controls and scroll to **Contract Amendment History**. In **Reason for Contract Amendment**, enter **Supplier revised delivery lead time from 30 to 35 calendar days**. Click **Reopen for Amendment and Reapproval**. Check the draft status, change the lead time to 35, save commercial rules and review the schedule. Repeat readiness verification, submission and confirmation. Show the amendment history and revised printed terms.
+
+**Cancellation limitation** — The current Purchase Orders page has no action to cancel a saved PO. The form's **Cancel** button closes the form. The backend supports cancellation of draft, submitted and confirmed orders with PURCHASE_ORDERS_CANCEL permission. Treat saved-order cancellation as an open UI gap during the IT review.
