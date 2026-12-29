@@ -2636,6 +2636,26 @@ export const api = {
   getWp3Reports: (orderId?: string) =>
     apiClient.get<any>('/production/wp3/reports', { params: orderId ? { orderId } : undefined }).then((r) => r.data),
 
+  // ============================================================================
+  // Package 6: VIN-Based Digital Vehicle History & Component Traceability
+  // ============================================================================
+  searchVehicleHistory: (params?: { q?: string; searchType?: string }) =>
+    apiClient.get<{ vehicles: any[]; componentMatches: any[] }>('/vehicle-history/search', { params }).then((r) => r.data),
+  getVehicleProfileByVin: (vin: string) =>
+    apiClient.get<any>(`/vehicle-history/vin/${encodeURIComponent(vin)}`).then((r) => r.data),
+  listTraceabilityConfigs: () =>
+    apiClient.get<any[]>('/vehicle-history/traceability-config').then((r) => r.data),
+  upsertTraceabilityConfig: (data: any) =>
+    apiClient.put<any>('/vehicle-history/traceability-config', data).then((r) => r.data),
+  installVehicleComponent: (data: any) =>
+    apiClient.post<any>('/vehicle-history/components/install', data).then((r) => r.data),
+  removeVehicleComponent: (assignmentId: string, data: { reason: string; condition: string; remarks?: string }) =>
+    apiClient.post<any>(`/vehicle-history/components/${assignmentId}/remove`, data).then((r) => r.data),
+  replaceVehicleComponent: (assignmentId: string, data: any) =>
+    apiClient.post<any>(`/vehicle-history/components/${assignmentId}/replace`, data).then((r) => r.data),
+  addVehicleWarrantyService: (data: any) =>
+    apiClient.post<any>('/vehicle-history/warranty-service', data).then((r) => r.data),
+
 };
 
 // ============================================================================

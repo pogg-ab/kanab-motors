@@ -236,6 +236,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isOpe
       icon: CheckCircle2,
       permissions: TAB_PERMISSIONS['quality-control'],
     },
+    {
+      id: 'vehicle-history',
+      label: 'VIN Digital History',
+      module: 'Lifecycle & Component Traceability',
+      icon: CarFront,
+      permissions: TAB_PERMISSIONS['vehicle-history'],
+    },
   ];
 
   const masterItems = [

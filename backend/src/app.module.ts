@@ -30,6 +30,7 @@ import { ImportRequisitionsModule } from './modules/import-requisitions/import-r
 import { CompanyProfileModule } from './modules/company-profile/company-profile.module';
 import { CkdSkdModule } from './modules/ckd-skd/ckd-skd.module';
 import { ProductionModule } from './modules/production/production.module';
+import { VehicleHistoryModule } from './modules/vehicle-history/vehicle-history.module';
 import { PermissionGuard } from './common/guards/permission.guard';
 
 @Module({
@@ -66,6 +67,7 @@ import { PermissionGuard } from './common/guards/permission.guard';
     CompanyProfileModule,
     CkdSkdModule,
     ProductionModule,
+    VehicleHistoryModule,
   ],
   providers: [
     {

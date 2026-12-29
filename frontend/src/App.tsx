@@ -36,6 +36,7 @@ import { CkdSkdIntegrationPage } from './pages/ckd-skd/CkdSkdIntegrationPage';
 import { ProductionManagementPage } from './pages/production/ProductionManagementPage';
 import { AssemblyOperationsPage } from './pages/production/AssemblyOperationsPage';
 import { MaterialExecutionPage } from './pages/production/MaterialExecutionPage';
+import { VehicleHistoryPage } from './pages/vehicles/VehicleHistoryPage';
 import { canAccessTab, getFirstAuthorizedTab } from './authz/permissions';
 
 const QualityControlPage = lazy(() => import('./pages/production/QualityControlPage').then(({ QualityControlPage }) => ({ default: QualityControlPage })));
@@ -152,6 +153,8 @@ function MainAppContent() {
         return 'Shop-Floor Execution: Assembly Stages, Workstations, Job Cards & Labour';
       case 'quality-control':
         return 'In-Process Quality Control and Rework';
+      case 'vehicle-history':
+        return 'VIN Traceability: Digital Vehicle History & Component Ledger';
       case 'material-execution':
         return 'Manufacturing: Material Picking, Issuance, Satellite Stores & Variance';
       case 'statement':
@@ -221,6 +224,7 @@ function MainAppContent() {
           {canAccessActiveTab && activeTab === 'quality-control' && (
             <Suspense fallback={<p role="status" style={{ padding: '1.5rem' }}>Loading in-process quality…</p>}><QualityControlPage /></Suspense>
           )}
+          {canAccessActiveTab && activeTab === 'vehicle-history' && <VehicleHistoryPage />}
           {canAccessActiveTab && activeTab === 'material-execution' && <MaterialExecutionPage />}
 
           {/* KMSICAMS-3 Pages */}
