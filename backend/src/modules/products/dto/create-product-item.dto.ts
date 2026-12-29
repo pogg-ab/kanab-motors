@@ -40,10 +40,11 @@ export class CreateProductItemDto {
   @IsNotEmpty({ message: 'Unit of Measure is required' })
   uomId: number;
 
-  @ApiProperty({ example: 185000.0 })
+  @ApiPropertyOptional({ example: 185000.0 })
   @IsNumber()
-  @IsPositive({ message: 'Selling price must be greater than 0' })
-  sellingPrice: number;
+  @Min(0, { message: 'Selling price must be 0 or greater' })
+  @IsOptional()
+  sellingPrice?: number;
 
   @ApiPropertyOptional({ example: 1 })
   @IsNumber()

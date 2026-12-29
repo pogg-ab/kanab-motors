@@ -85,6 +85,11 @@ export class PermissionGuard implements CanActivate {
 
     const granted = required.some((permission) => permissions.has(permission));
     if (!granted) {
+      if (required.some((permission) => permission.startsWith('QUALITY_')) && request.method !== 'GET') {
+        await this.dataSource.query(`INSERT INTO quality_event(event,actor_id,details) VALUES ('QUALITY_ACCESS_DENIED',$1,$2)`, [
+          userId, JSON.stringify({ method: request.method, path: request.path, required }),
+        ]).catch((error: Error) => console.error('Could not log denied quality operation:', error.message));
+      }
       throw new ForbiddenException(`Missing required permission: ${required.join(' or ')}`);
     }
 

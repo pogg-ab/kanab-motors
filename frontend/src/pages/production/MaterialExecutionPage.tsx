@@ -45,6 +45,7 @@ export const MaterialExecutionPage: React.FC = () => {
   const [reports, setReports] = useState<any>(null);
 
   const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -144,6 +145,8 @@ export const MaterialExecutionPage: React.FC = () => {
   }, [selectedOrderId]);
 
   const runAction = async (fn: () => Promise<any>, okText: string) => {
+    if (submitting) return;
+    setSubmitting(true);
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
@@ -153,6 +156,8 @@ export const MaterialExecutionPage: React.FC = () => {
     } catch (e: any) {
       const m = e?.response?.data?.message;
       setErrorMsg(Array.isArray(m) ? m.join(', ') : m || 'Operation failed');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -311,7 +316,7 @@ export const MaterialExecutionPage: React.FC = () => {
                 </div>
                 <button
                   className="btn btn-cyan"
-                  disabled={!selectedOrderId || !resForm.componentItemId || !resForm.warehouseId}
+                  disabled={submitting || !selectedOrderId || !resForm.componentItemId || !resForm.warehouseId}
                   onClick={() =>
                     runAction(
                       () => api.reserveWp3MaterialAtomic(selectedOrderId, {
@@ -459,9 +464,11 @@ export const MaterialExecutionPage: React.FC = () => {
                         Mark All Picked
                       </button>
                     )}
-                    {(p.status === 'PARTIALLY_PICKED' || p.status === 'FULLY_PICKED') && (
+                    {(p.status === 'PARTIALLY_PICKED' || p.status === 'FULLY_PICKED') &&
+                      (p.lines || []).some((l: any) => Number(l.pickedQuantity) > Number(l.issuedQuantity || 0)) && (
                       <button
                         className="btn btn-sm btn-cyan"
+                        disabled={submitting}
                         onClick={() =>
                           runAction(
                             () => api.issueWp3Materials({
@@ -488,6 +495,10 @@ export const MaterialExecutionPage: React.FC = () => {
                       >
                         Issue Picked Materials
                       </button>
+                    )}
+                    {(p.lines || []).length > 0 &&
+                      (p.lines || []).every((l: any) => Number(l.issuedQuantity || 0) >= Number(l.reservedQuantity || 0)) && (
+                        <span className="badge badge-green">FULLY_ISSUED</span>
                     )}
                   </div>
                 </div>

@@ -229,6 +229,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isOpe
       icon: Boxes,
       permissions: TAB_PERMISSIONS.production,
     },
+    {
+      id: 'quality-control',
+      label: 'In-Process Quality',
+      module: 'Inspections, Defects & Rework',
+      icon: CheckCircle2,
+      permissions: TAB_PERMISSIONS['quality-control'],
+    },
   ];
 
   const masterItems = [

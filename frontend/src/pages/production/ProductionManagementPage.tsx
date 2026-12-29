@@ -53,7 +53,7 @@ const successBannerStyle: React.CSSProperties = {
   marginBottom: '1rem',
 };
 
-export const ProductionManagementPage: React.FC = () => {
+export const ProductionManagementPage: React.FC<{ onOpenQuality?: () => void }> = ({ onOpenQuality }) => {
   const { hasPermission } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [loading, setLoading] = useState(false);
@@ -610,9 +610,12 @@ export const ProductionManagementPage: React.FC = () => {
             Master planning, versioned BOM explosion, inventory reservation, VIN assignment, and assembly job cards.
           </p>
         </div>
-        <button className="btn btn-secondary btn-sm" onClick={loadAll} disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
-        </button>
+        <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+          {onOpenQuality && <button className="btn btn-secondary btn-sm" onClick={onOpenQuality}>Quality inspections</button>}
+          <button className="btn btn-secondary btn-sm" onClick={loadAll} disabled={loading}>
+            <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
+          </button>
+        </div>
       </div>
 
       {err && (

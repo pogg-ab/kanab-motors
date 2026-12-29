@@ -326,9 +326,15 @@ export const ProductsPage: React.FC = () => {
     if (!canCreateProduct) return;
     setFormError(null);
 
-    const price = parseFloat(formData.sellingPrice);
-    if (isNaN(price) || price <= 0) {
-      setFormError('Selling price must be a valid number greater than 0');
+    const isFinishedVehicle = formData.itemType === 'VEHICLE';
+    const rawPrice = formData.sellingPrice.trim();
+    const price = rawPrice === '' ? 0 : parseFloat(rawPrice);
+    if (isFinishedVehicle && (isNaN(price) || price <= 0)) {
+      setFormError('Selling price must be a valid number greater than 0 for Finished Vehicles');
+      return;
+    }
+    if (!isFinishedVehicle && (isNaN(price) || price < 0)) {
+      setFormError('Selling price must be 0 or greater');
       return;
     }
 
@@ -388,9 +394,15 @@ export const ProductsPage: React.FC = () => {
     if (!editingProduct) return;
     setEditProductError(null);
 
-    const price = parseFloat(editFormData.sellingPrice);
-    if (isNaN(price) || price <= 0) {
-      setEditProductError('Selling price must be a valid positive number');
+    const isFinishedVehicle = editFormData.itemType === 'VEHICLE';
+    const rawPrice = editFormData.sellingPrice.trim();
+    const price = rawPrice === '' ? 0 : parseFloat(rawPrice);
+    if (isFinishedVehicle && (isNaN(price) || price <= 0)) {
+      setEditProductError('Selling price must be a valid positive number for Finished Vehicles');
+      return;
+    }
+    if (!isFinishedVehicle && (isNaN(price) || price < 0)) {
+      setEditProductError('Selling price must be 0 or greater');
       return;
     }
 
@@ -1248,13 +1260,16 @@ export const ProductsPage: React.FC = () => {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                   <div className="form-group">
-                    <label className="form-label">Selling Price (ETB) *</label>
+                    <label className="form-label">
+                      Selling Price (ETB) {formData.itemType === 'VEHICLE' ? '*' : '(Optional)'}
+                    </label>
                     <input
                       type="number"
                       step="0.01"
+                      min="0"
                       className="input-field"
-                      placeholder="e.g. 185000.00"
-                      required
+                      placeholder={formData.itemType === 'VEHICLE' ? 'e.g. 185000.00' : 'Optional (0 if internal/assembly)'}
+                      required={formData.itemType === 'VEHICLE'}
                       value={formData.sellingPrice}
                       onChange={(e) => setFormData({ ...formData, sellingPrice: e.target.value })}
                     />
@@ -1505,12 +1520,16 @@ export const ProductsPage: React.FC = () => {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                   <div className="form-group">
-                    <label className="form-label">Selling Price (ETB) *</label>
+                    <label className="form-label">
+                      Selling Price (ETB) {editFormData.itemType === 'VEHICLE' ? '*' : '(Optional)'}
+                    </label>
                     <input
                       type="number"
                       step="0.01"
+                      min="0"
                       className="input-field"
-                      required
+                      placeholder={editFormData.itemType === 'VEHICLE' ? 'e.g. 185000.00' : 'Optional (0 if internal/assembly)'}
+                      required={editFormData.itemType === 'VEHICLE'}
                       value={editFormData.sellingPrice}
                       onChange={(e) => setEditFormData({ ...editFormData, sellingPrice: e.target.value })}
                     />

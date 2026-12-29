@@ -45,12 +45,18 @@ export class ProductsService {
       );
     }
 
-    if (dto.sellingPrice <= 0) {
-      throw new BadRequestException('Selling price must be greater than zero');
+    const effectiveType = dto.itemType || 'VEHICLE';
+    const price = dto.sellingPrice !== undefined && dto.sellingPrice !== null ? Number(dto.sellingPrice) : 0;
+    if (effectiveType === 'VEHICLE' && price <= 0) {
+      throw new BadRequestException('Selling price must be greater than zero for finished vehicles');
+    }
+    if (price < 0) {
+      throw new BadRequestException('Selling price cannot be negative');
     }
 
     const item = this.itemRepo.create({
       ...dto,
+      sellingPrice: price,
       itemCode: dto.itemCode.trim().toUpperCase(),
       createdBy: userId,
     });
@@ -138,8 +144,14 @@ export class ProductsService {
       }
     }
 
-    if (dto.sellingPrice !== undefined && dto.sellingPrice <= 0) {
-      throw new BadRequestException('Selling price must be greater than zero');
+    const effectiveType = dto.itemType || item.itemType || 'VEHICLE';
+    if (dto.sellingPrice !== undefined && dto.sellingPrice !== null) {
+      if (effectiveType === 'VEHICLE' && Number(dto.sellingPrice) <= 0) {
+        throw new BadRequestException('Selling price must be greater than zero for finished vehicles');
+      }
+      if (Number(dto.sellingPrice) < 0) {
+        throw new BadRequestException('Selling price cannot be negative');
+      }
     }
 
     Object.assign(item, {

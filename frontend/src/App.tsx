@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { BrandingProvider } from './context/BrandingContext';
@@ -37,6 +37,8 @@ import { ProductionManagementPage } from './pages/production/ProductionManagemen
 import { AssemblyOperationsPage } from './pages/production/AssemblyOperationsPage';
 import { MaterialExecutionPage } from './pages/production/MaterialExecutionPage';
 import { canAccessTab, getFirstAuthorizedTab } from './authz/permissions';
+
+const QualityControlPage = lazy(() => import('./pages/production/QualityControlPage').then(({ QualityControlPage }) => ({ default: QualityControlPage })));
 
 function MainAppContent() {
   const { user, isAuthenticated, loading, hasPermission } = useAuth();
@@ -148,6 +150,8 @@ function MainAppContent() {
         return 'Manufacturing: Production Planning, BOMs, Orders & Job Cards';
       case 'assembly-operations':
         return 'Shop-Floor Execution: Assembly Stages, Workstations, Job Cards & Labour';
+      case 'quality-control':
+        return 'In-Process Quality Control and Rework';
       case 'material-execution':
         return 'Manufacturing: Material Picking, Issuance, Satellite Stores & Variance';
       case 'statement':
@@ -212,8 +216,11 @@ function MainAppContent() {
           {/* KMSICAMS-4 Pages */}
           {canAccessActiveTab && activeTab === 'inventory' && <InventoryPage />}
           {canAccessActiveTab && activeTab === 'ckd-skd' && <CkdSkdIntegrationPage />}
-          {canAccessActiveTab && activeTab === 'production' && <ProductionManagementPage />}
-          {canAccessActiveTab && activeTab === 'assembly-operations' && <AssemblyOperationsPage />}
+          {canAccessActiveTab && activeTab === 'production' && <ProductionManagementPage onOpenQuality={canAccessTab('quality-control', hasPermission) ? () => handleTabChange('quality-control') : undefined} />}
+          {canAccessActiveTab && activeTab === 'assembly-operations' && <AssemblyOperationsPage onOpenQuality={canAccessTab('quality-control', hasPermission) ? () => handleTabChange('quality-control') : undefined} />}
+          {canAccessActiveTab && activeTab === 'quality-control' && (
+            <Suspense fallback={<p role="status" style={{ padding: '1.5rem' }}>Loading in-process quality…</p>}><QualityControlPage /></Suspense>
+          )}
           {canAccessActiveTab && activeTab === 'material-execution' && <MaterialExecutionPage />}
 
           {/* KMSICAMS-3 Pages */}

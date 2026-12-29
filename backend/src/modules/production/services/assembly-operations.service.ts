@@ -28,6 +28,7 @@ import { ProductionOrder, ProductionOrderStatus } from '../entities/production-o
 import { ProductionUnit, ProductionUnitStatus } from '../entities/production-unit.entity';
 import { MaterialConsumption } from '../entities/material-consumption.entity';
 import { AuditService } from '../../audit/audit.service';
+import { QualityControlService } from './quality-control.service';
 
 @Injectable()
 export class AssemblyOperationsService {
@@ -55,6 +56,7 @@ export class AssemblyOperationsService {
     private readonly consumptionRepo: Repository<MaterialConsumption>,
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
+    private readonly quality: QualityControlService,
   ) {}
 
   // =========================================================================
@@ -505,11 +507,11 @@ export class AssemblyOperationsService {
     if (dto.status === JobCardStatus.RETURNED_FOR_CORRECTION && !dto.reason?.trim()) {
       throw new BadRequestException('A correction reason is required when returning a job card for correction');
     }
-    if (dto.status === JobCardStatus.IN_PROGRESS || dto.status === JobCardStatus.COMPLETED) {
+    if (!jc.isRework && (dto.status === JobCardStatus.IN_PROGRESS || dto.status === JobCardStatus.COMPLETED)) {
       await this.checkPrerequisitesCompleted(jc);
     }
 
-    if (dto.status === JobCardStatus.COMPLETED) {
+    if (!jc.isRework && dto.status === JobCardStatus.COMPLETED) {
       const requiredChecklist = (jc.template?.checklistItems || []).filter((c) => c.required !== false);
       if (requiredChecklist.length > 0) {
         const responses = dto.checklistResponses || jc.checklistResponses || [];
@@ -538,6 +540,11 @@ export class AssemblyOperationsService {
     }
 
     await this.dataSource.transaction(async (manager) => {
+      if (jc.productionUnitId) {
+        await manager.query('SELECT 1 FROM production_unit WHERE production_unit_id=$1 FOR NO KEY UPDATE', [jc.productionUnitId]);
+      }
+      const current = await manager.findOne(JobCard, { where: { jobCardId }, lock: { mode: 'pessimistic_write' } });
+      if (current?.status !== jc.status) throw new BadRequestException('Job card status changed. Reload and retry.');
       const updates: Partial<JobCard> = {
         status: dto.status,
         completionComments: dto.completionComments ?? jc.completionComments,
@@ -625,6 +632,9 @@ export class AssemblyOperationsService {
           changedBy: userId,
         }),
       );
+      if (dto.status === JobCardStatus.COMPLETED && jc.productionUnitId) {
+        await this.quality.completeIfClear(manager, jc.productionUnitId, userId);
+      }
     });
 
     // Propagate order & unit lifecycle transitions
@@ -634,32 +644,6 @@ export class AssemblyOperationsService {
         { status: ProductionOrderStatus.IN_PRODUCTION, actualStartDate: new Date().toISOString().slice(0, 10) },
       );
     }
-    if (dto.status === JobCardStatus.COMPLETED && jc.productionUnitId) {
-      const remaining = await this.dataSource.query(
-        `SELECT COUNT(*) AS cnt FROM job_card WHERE production_unit_id = $1 AND is_mandatory = TRUE AND status <> 'COMPLETED'`,
-        [jc.productionUnitId],
-      );
-      if (Number(remaining[0]?.cnt || 0) === 0) {
-        await this.unitRepo.update(
-          { productionUnitId: jc.productionUnitId },
-          { status: ProductionUnitStatus.COMPLETED, completedAt: new Date() },
-        );
-        const completedCount = await this.unitRepo.count({
-          where: { orderId: jc.orderId, status: ProductionUnitStatus.COMPLETED },
-        });
-        const allDone = completedCount >= jc.order.plannedQuantity;
-        await this.orderRepo.update(
-          { orderId: jc.orderId },
-          {
-            completedQuantity: completedCount,
-            ...(allDone
-              ? { status: ProductionOrderStatus.COMPLETED, actualCompletionDate: new Date().toISOString().slice(0, 10) }
-              : {}),
-          },
-        );
-      }
-    }
-
     return this.getJobCardDetail(jobCardId);
   }
 
@@ -752,7 +736,7 @@ export class AssemblyOperationsService {
         endTime: end,
         breakMinutes: breakMin,
         activeHours,
-        activityType: dto.activityType || 'ASSEMBLY',
+        activityType: jc.isRework ? 'REWORK' : dto.activityType || 'ASSEMBLY',
         hourlyRateSnapshot: hourlyRate,
         labourCost,
         approvalStatus: LabourApprovalStatus.PENDING,

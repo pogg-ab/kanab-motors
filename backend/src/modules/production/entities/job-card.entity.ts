@@ -97,6 +97,9 @@ export class JobCard {
   @Column({ name: 'is_mandatory', type: 'boolean', default: true })
   isMandatory: boolean;
 
+  @Column({ name: 'is_rework', type: 'boolean', default: false })
+  isRework: boolean;
+
   @Column({ name: 'completion_comments', type: 'text', nullable: true })
   completionComments?: string;
 

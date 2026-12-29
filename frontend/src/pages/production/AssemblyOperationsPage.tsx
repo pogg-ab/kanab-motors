@@ -51,7 +51,7 @@ const successBannerStyle: React.CSSProperties = {
   marginBottom: '1rem',
 };
 
-export const AssemblyOperationsPage: React.FC = () => {
+export const AssemblyOperationsPage: React.FC<{ onOpenQuality?: () => void }> = ({ onOpenQuality }) => {
   const [activeTab, setActiveTab] = useState<TabKey>('supervisor');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -303,9 +303,12 @@ export const AssemblyOperationsPage: React.FC = () => {
             Supervisor job card monitoring, VIN progress tracking, assembly stages, workstations, and labour hours.
           </p>
         </div>
-        <button className="btn btn-secondary btn-sm" onClick={loadAll} disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
-        </button>
+        <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+          {onOpenQuality && <button className="btn btn-secondary btn-sm" onClick={onOpenQuality}>Quality inspections</button>}
+          <button className="btn btn-secondary btn-sm" onClick={loadAll} disabled={loading}>
+            <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
+          </button>
+        </div>
       </div>
 
       {err && <div style={errorBannerStyle}><AlertTriangle size={16} /> <span>{err}</span></div>}

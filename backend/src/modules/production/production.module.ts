@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProductionController } from './production.controller';
 import { MaterialExecutionController } from './material-execution.controller';
 import { AssemblyOperationsController } from './assembly-operations.controller';
+import { QualityControlController } from './quality-control.controller';
+import { QualityControlService } from './services/quality-control.service';
 import { BomManagementService } from './services/bom-management.service';
 import { ProductionPlanningService } from './services/production-planning.service';
 import { ProductionOrderService } from './services/production-order.service';
@@ -99,7 +101,7 @@ import { AuditModule } from '../audit/audit.module';
     InventoryModule,
     AuditModule,
   ],
-  controllers: [ProductionController, MaterialExecutionController, AssemblyOperationsController],
+  controllers: [ProductionController, MaterialExecutionController, AssemblyOperationsController, QualityControlController],
   providers: [
     BomManagementService,
     ProductionPlanningService,
@@ -107,6 +109,7 @@ import { AuditModule } from '../audit/audit.module';
     MaterialAvailabilityService,
     MaterialExecutionService,
     AssemblyOperationsService,
+    QualityControlService,
   ],
   exports: [
     BomManagementService,

@@ -168,6 +168,7 @@ export const PurchaseOrdersPage: React.FC = () => {
   const [supplierId, setSupplierId] = useState<number | ''>('');
   const [currency, setCurrency] = useState<string>('USD');
   const [poDate, setPoDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [headerPurpose, setHeaderPurpose] = useState<string>('GENERAL_PURCHASE');
   const [notes, setNotes] = useState<string>('');
   const [incoterms, setIncoterms] = useState<string>('FOB');
   const [paymentTerms, setPaymentTerms] = useState<string>('30% Advance T/T, 70% against Bill of Lading');
@@ -288,6 +289,7 @@ export const PurchaseOrdersPage: React.FC = () => {
     const activeImporters = importers.filter((i) => i.isActive !== false);
     const preferredImporter = activeImporters.find((i) => i.isDefault) || activeImporters[0];
     setImporterId(preferredImporter?.importerId ?? '');
+    setHeaderPurpose('GENERAL_PURCHASE');
     setLines([{ itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS', procurementPurpose: 'GENERAL_PURCHASE' }]);
     setPoError(null);
     setEditingOrder(null);
@@ -303,6 +305,7 @@ export const PurchaseOrdersPage: React.FC = () => {
     setSupplierId(po.supplierId);
     setCurrency(po.currency);
     setPoDate(po.poDate);
+    setHeaderPurpose(po.lines?.[0]?.procurementPurpose || 'GENERAL_PURCHASE');
     setNotes(po.notes || '');
     setIncoterms(po.incoterms || 'FOB');
     setPaymentTerms(po.paymentTerms || '30% Advance T/T, 70% against Bill of Lading');
@@ -339,7 +342,7 @@ export const PurchaseOrdersPage: React.FC = () => {
   const handleAddLine = () => {
     setLines([
       ...lines,
-      { itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS', procurementPurpose: 'GENERAL_PURCHASE' },
+      { itemId: '', quantityOrdered: 10, unitPrice: '', hsnSacCode: '8711.20', uom: 'PCS', procurementPurpose: headerPurpose || 'GENERAL_PURCHASE' },
     ]);
   };
 
@@ -1748,6 +1751,24 @@ export const PurchaseOrdersPage: React.FC = () => {
                       onChange={(e) => setPoDate(e.target.value)}
                       required
                     />
+                  </div>
+                  <div>
+                    <label className="form-label">Procurement Purpose (All Lines)</label>
+                    <select
+                      className="input w-full"
+                      value={headerPurpose}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setHeaderPurpose(val);
+                        setLines((prev) => prev.map((l) => ({ ...l, procurementPurpose: val })));
+                      }}
+                    >
+                      <option value="CKD_ASSEMBLY">CKD_ASSEMBLY</option>
+                      <option value="SKD_ASSEMBLY">SKD_ASSEMBLY</option>
+                      <option value="SPARE_PARTS">SPARE_PARTS</option>
+                      <option value="GENERAL_PURCHASE">GENERAL_PURCHASE</option>
+                      <option value="OTHER">OTHER</option>
+                    </select>
                   </div>
                 </div>
 

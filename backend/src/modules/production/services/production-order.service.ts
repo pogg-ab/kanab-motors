@@ -25,6 +25,7 @@ import { CkdSkdSerial, SerialStatus, SerialType } from '../../ckd-skd/entities/c
 import { BomManagementService } from './bom-management.service';
 import { MaterialAvailabilityService } from './material-availability.service';
 import { AuditService } from '../../audit/audit.service';
+import { QualityControlService } from './quality-control.service';
 
 export interface CreateProductionOrderDto {
   planId?: string;
@@ -66,6 +67,7 @@ export class ProductionOrderService {
     private readonly availabilityService: MaterialAvailabilityService,
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
+    private readonly quality: QualityControlService,
   ) {}
 
   private async recordStatusHistory(
@@ -918,7 +920,7 @@ export class ProductionOrderService {
       } else {
         for (const u of units) {
           const existingUnitJc = await this.jobCardRepo.findOne({
-            where: { orderId, templateId: tpl.templateId, productionUnitId: u.productionUnitId },
+            where: { orderId, templateId: tpl.templateId, productionUnitId: u.productionUnitId, isRework: false },
           });
           if (!existingUnitJc) {
             const suffix = u.unitCode.split('-').pop();
@@ -947,7 +949,7 @@ export class ProductionOrderService {
     }
 
     // Resolve prerequisiteJobCardIds from template prerequisiteTemplateIds
-    const allCards = await this.jobCardRepo.find({ where: { orderId } });
+    const allCards = await this.jobCardRepo.find({ where: { orderId, isRework: false } });
     for (const tpl of templates) {
       const prereqTplIds = tpl.prerequisiteTemplateIds || [];
       if (prereqTplIds.length === 0) continue;
@@ -1001,6 +1003,7 @@ export class ProductionOrderService {
       relations: ['order'],
     });
     if (!jc) throw new NotFoundException(`Job card #${jobCardId} not found`);
+    if (jc.isRework) throw new BadRequestException('Use the assembly or quality rework workflow for this job card');
 
     if (dto.status === JobCardStatus.COMPLETED && jc.isQualityCheckpoint) {
       // Enforce prerequisite operations are completed
@@ -1046,7 +1049,17 @@ export class ProductionOrderService {
       }
     }
 
-    await this.jobCardRepo.update({ jobCardId }, updates);
+    await this.dataSource.transaction(async (manager) => {
+      if (jc.productionUnitId) {
+        await manager.query('SELECT 1 FROM production_unit WHERE production_unit_id=$1 FOR NO KEY UPDATE', [jc.productionUnitId]);
+      }
+      const current = await manager.findOne(JobCard, { where: { jobCardId }, lock: { mode: 'pessimistic_write' } });
+      if (current?.status !== jc.status) throw new BadRequestException('Job card status changed. Reload and retry.');
+      await manager.update(JobCard, { jobCardId }, updates);
+      if (dto.status === JobCardStatus.COMPLETED && jc.productionUnitId) {
+        await this.quality.completeIfClear(manager, jc.productionUnitId, userId);
+      }
+    });
 
     // Event-driven order & unit lifecycle transitions
     const order = jc.order;
@@ -1071,49 +1084,6 @@ export class ProductionOrderService {
       );
     }
 
-    if (dto.status === JobCardStatus.COMPLETED && jc.productionUnitId) {
-      const remainingUnitCards = await this.dataSource.query(
-        `
-        SELECT COUNT(*) AS cnt
-        FROM job_card
-        WHERE production_unit_id = $1 AND is_mandatory = TRUE AND status <> 'COMPLETED'
-        `,
-        [jc.productionUnitId],
-      );
-      if (Number(remainingUnitCards[0]?.cnt || 0) === 0) {
-        await this.unitRepo.update(
-          { productionUnitId: jc.productionUnitId },
-          { status: ProductionUnitStatus.COMPLETED, completedAt: new Date() },
-        );
-        const completedUnitsCount = await this.unitRepo.count({
-          where: { orderId: order.orderId, status: ProductionUnitStatus.COMPLETED },
-        });
-        const isFullyCompleted = completedUnitsCount >= order.plannedQuantity;
-        await this.orderRepo.update(
-          { orderId: order.orderId },
-          {
-            completedQuantity: completedUnitsCount,
-            ...(isFullyCompleted
-              ? {
-                  status: ProductionOrderStatus.COMPLETED,
-                  actualCompletionDate: new Date().toISOString().slice(0, 10),
-                }
-              : {}),
-            updatedBy: userId,
-          },
-        );
-        if (isFullyCompleted && order.status !== ProductionOrderStatus.COMPLETED) {
-          await this.recordStatusHistory(
-            order.orderId,
-            order.status,
-            ProductionOrderStatus.COMPLETED,
-            userId,
-            'All production units completed',
-          );
-        }
-      }
-    }
-
     return this.jobCardRepo.findOne({
       where: { jobCardId },
       relations: ['assignee', 'productionUnit'],
@@ -1135,7 +1105,7 @@ export class ProductionOrderService {
     }
 
     await this.dataSource.transaction(async (manager) => {
-      for (const uid of productionUnitIds) {
+      for (const uid of [...new Set(productionUnitIds)].sort()) {
         await manager.update(
           ProductionUnit,
           { productionUnitId: uid, orderId },

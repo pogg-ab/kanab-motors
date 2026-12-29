@@ -1,0 +1,79 @@
+.qc-page {
+  max-width: 1500px;
+  margin: auto;
+  padding: clamp(1rem, 2.8vw, 2rem);
+  color: var(--text-primary);
+  display: grid;
+  gap: 1rem;
+}
+
+.qc-page h1, .qc-page h2, .qc-page h3, .qc-page p { margin: 0; }
+.qc-page h1 { font-size: clamp(1.45rem, 3vw, 2rem); }
+.qc-page h2 { font-size: 1.05rem; }
+.qc-page h3 { font-size: .92rem; }
+.qc-header p, .qc-muted { color: var(--text-secondary); }
+.qc-header p { margin-top: .35rem; }
+
+.qc-row, .qc-actions { display: flex; gap: .55rem; flex-wrap: wrap; align-items: center; }
+.qc-row { justify-content: space-between; }
+.qc-actions .btn, .qc-row .btn { display: inline-flex; align-items: center; gap: .35rem; }
+.qc-nav { display: flex; gap: .35rem; flex-wrap: wrap; border-bottom: 1px solid var(--border-color); }
+.qc-nav button {
+  border: 0;
+  padding: .7rem .9rem;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.qc-nav button.active { border-color: var(--accent-cyan); color: var(--text-primary); font-weight: 700; }
+
+.qc-panel, .qc-metrics > div, .qc-message {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  padding: 1rem;
+}
+.qc-panel { display: grid; gap: .9rem; min-width: 0; }
+.qc-panel summary { cursor: pointer; font-weight: 650; }
+.qc-panel details form, details.qc-panel form { margin-top: 1rem; }
+.qc-message { border-color: var(--accent-cyan); }
+.qc-error { border-color: var(--accent-rose, #df5266); }
+.qc-metrics, .qc-report-grid, .qc-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: .8rem; }
+.qc-metrics > div { display: grid; gap: .35rem; }
+.qc-metrics svg { color: var(--accent-cyan); }
+.qc-metrics strong { font-size: 1.65rem; }
+.qc-metrics span, .qc-metrics small, .qc-page small { color: var(--text-secondary); }
+.qc-page small { display: block; margin-top: .2rem; line-height: 1.4; }
+.qc-report-list { padding: 0; margin: 0; list-style: none; }
+.qc-report-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; padding: .55rem 0; }
+.qc-report-list li + li { border-top: 1px solid var(--border-color); }
+
+.qc-scroll { overflow: auto; }
+.qc-page table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+.qc-page th, .qc-page td { padding: .65rem .55rem; text-align: left; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+.qc-page th { font-weight: 650; color: var(--text-secondary); }
+.qc-page td { min-width: 5rem; }
+.qc-status { display: inline-block; padding: .18rem .45rem; border-radius: .33rem; background: var(--bg-tertiary, var(--bg-primary)); white-space: nowrap; font-size: .78rem; }
+.qc-status:is([data-status='FAIL'], [data-status='CRITICAL']) { color: var(--accent-rose, #df5266); }
+.qc-status:is([data-status='PASS'], [data-status='VERIFIED'], [data-status='COMPLETED']) { color: var(--accent-emerald, #198b64); }
+.qc-status:is([data-status='PENDING'], [data-status='MAJOR'], [data-status='ON_HOLD']) { color: var(--accent-amber, #b26b08); }
+
+.qc-form, .qc-page fieldset { display: grid; gap: .8rem; min-width: 0; }
+.qc-page fieldset { border: 1px solid var(--border-color); border-radius: 8px; padding: .85rem; margin: 0; }
+.qc-page legend { padding: 0 .35rem; font-weight: 600; }
+.qc-form > .btn, .qc-page fieldset > .btn { justify-self: start; }
+.qc-page label { display: grid; gap: .32rem; font-size: .85rem; }
+.qc-page :is(input, textarea, select) {
+  font: inherit;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: .5rem .65rem;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  min-width: 0;
+}
+.qc-page textarea { min-height: 4rem; resize: vertical; }
+.qc-page label.qc-check, .qc-page label.qc-search { display: flex; align-items: center; gap: .45rem; }
+.qc-page label.qc-check { align-self: end; min-height: 2.3rem; }
+.qc-page :is(button, input, select, textarea, summary, a):focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }

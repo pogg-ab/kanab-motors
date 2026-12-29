@@ -56,7 +56,7 @@ export class UpdateProductItemDto {
 
   @ApiPropertyOptional()
   @IsNumber()
-  @IsPositive()
+  @Min(0, { message: 'Selling price must be 0 or greater' })
   @IsOptional()
   sellingPrice?: number;
 

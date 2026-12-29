@@ -416,6 +416,20 @@ export class MaterialExecutionService implements OnModuleInit {
       throw new BadRequestException('Quantity must be greater than zero');
     }
 
+    const existingDup = await this.orderMaterialRepo.findOne({
+      where: {
+        orderId,
+        componentItemId: dto.componentItemId,
+        isCurrent: true,
+        isSupplementary: true,
+      },
+    });
+    if (existingDup) {
+      throw new BadRequestException(
+        'Supplementary requirement for this component already exists on this production order',
+      );
+    }
+
     const existing = await this.orderMaterialRepo.findOne({
       where: { orderId, isCurrent: true },
     });
@@ -479,6 +493,42 @@ export class MaterialExecutionService implements OnModuleInit {
       if (!order) throw new NotFoundException(`Production order #${orderId} not found`);
       if (order.status === ProductionOrderStatus.CANCELLED) {
         throw new BadRequestException('Cannot reserve stock for a cancelled production order');
+      }
+
+      // Lock & validate order material requirement to prevent double/over-reservation of the same product
+      const orderMaterials = await manager.find(ProductionOrderMaterial, {
+        where: { orderId, componentItemId: dto.componentItemId, isCurrent: true },
+      });
+      if (orderMaterials.length === 0) {
+        throw new BadRequestException(
+          'This component is not part of the production order material requirements',
+        );
+      }
+      const totalRequiredForOrder = orderMaterials.reduce(
+        (s, m) => s + Number(m.totalRequirement || 0),
+        0,
+      );
+      const existingActiveRes = await manager.find(MaterialReservation, {
+        where: {
+          orderId,
+          componentItemId: dto.componentItemId,
+          status: MaterialReservationStatus.ACTIVE,
+        },
+      });
+      const alreadyReservedForOrder = existingActiveRes.reduce(
+        (s, r) => s + Number(r.reservedQuantity || 0),
+        0,
+      );
+      const remainingToReserve = Math.max(0, totalRequiredForOrder - alreadyReservedForOrder);
+      if (remainingToReserve <= 0) {
+        throw new BadRequestException(
+          `Component is already fully reserved for this order (Required: ${totalRequiredForOrder}, Reserved: ${alreadyReservedForOrder})`,
+        );
+      }
+      if (Number(dto.quantity) > remainingToReserve) {
+        throw new BadRequestException(
+          `Reservation quantity (${dto.quantity}) exceeds remaining order requirement (${remainingToReserve})`,
+        );
       }
 
       const warehouse = await manager.findOne(Warehouse, {
@@ -1410,7 +1460,7 @@ export class MaterialExecutionService implements OnModuleInit {
     },
     userId: number,
   ) {
-    if (dto.idempotencyKey) {
+    if (dto.idempotencyKey && !dto.idempotencyKey.startsWith('quality:')) {
       const dup = await this.consumptionRepo.findOne({
         where: { idempotencyKey: dto.idempotencyKey },
       });
@@ -1420,11 +1470,40 @@ export class MaterialExecutionService implements OnModuleInit {
     if (qty <= 0) throw new BadRequestException('Consumed quantity must be positive');
 
     return this.dataSource.transaction(async (manager) => {
+      const [rework] = dto.jobCardId ? await manager.query(`SELECT j.production_unit_id,j.order_id
+        FROM job_card j WHERE j.job_card_id=$1 AND j.is_rework`, [dto.jobCardId]) : [];
+      if (rework) {
+        await manager.query(`SELECT 1 FROM production_unit WHERE production_unit_id=$1 FOR NO KEY UPDATE`, [rework.production_unit_id]);
+        if (dto.orderId !== rework.order_id || dto.unitId !== rework.production_unit_id || !dto.issueLineId) {
+          throw new BadRequestException('Rework consumption requires a posted issue line for this job card and vehicle');
+        }
+        const duplicate = dto.idempotencyKey && await manager.findOne(MaterialConsumption, {
+          where: { idempotencyKey: dto.idempotencyKey },
+        });
+        if (duplicate) {
+          if (duplicate.jobCardId === dto.jobCardId && duplicate.issueLineId === dto.issueLineId && Number(duplicate.consumedQuantity) === qty) return duplicate;
+          throw new BadRequestException('The rework request key has already been used for another posting');
+        }
+        const [card] = await manager.query(`SELECT status FROM job_card WHERE job_card_id=$1`, [dto.jobCardId]);
+        if (card.status !== 'IN_PROGRESS') throw new BadRequestException('Start rework before posting its consumed materials');
+      } else if (dto.idempotencyKey?.startsWith('quality:')) {
+        throw new BadRequestException('Quality request keys must reference a rework job card');
+      }
       if (dto.issueLineId) {
         const il = await manager.findOne(MaterialIssueLine, {
           where: { issueLineId: dto.issueLineId },
+          lock: { mode: 'pessimistic_write' },
         });
         if (!il) throw new NotFoundException(`Issue line #${dto.issueLineId} not found`);
+        if (rework) {
+          const issue = await manager.findOne(MaterialIssue, { where: { issueId: il.issueId } });
+          if (issue?.status !== MaterialIssueStatus.POSTED || issue.orderId !== dto.orderId ||
+              il.componentItemId !== dto.componentItemId || Number(issue.destinationWarehouseId ?? issue.sourceWarehouseId) !== dto.warehouseId ||
+              (il.serialId ?? null) !== (dto.serialId ?? null) || (il.batchId ?? null) !== (dto.batchId ?? null) ||
+              (il.materialId ?? null) !== (dto.materialId ?? null)) {
+            throw new BadRequestException('The issued material does not match the rework consumption');
+          }
+        }
         const availableOnIssue =
           Number(il.issuedQuantity) -
           Number(il.consumedQuantity || 0) -

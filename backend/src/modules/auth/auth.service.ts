@@ -90,6 +90,12 @@ export const SYSTEM_PERMISSIONS: SystemPermission[] = [
   { key: 'PRODUCTION_ORDERS_RELEASE', label: 'Reserve Materials and Release Orders', category: 'Production & Assembly', description: 'Reserve inventory, record release exceptions, and release orders to assembly' },
   { key: 'JOB_CARDS_VIEW', label: 'View Job Cards and Operation Templates', category: 'Production & Assembly', description: 'View assembly operations, templates, and job cards' },
   { key: 'JOB_CARDS_MANAGE', label: 'Manage Job Cards and Templates', category: 'Production & Assembly', description: 'Create operation templates, assign job cards, and update execution status' },
+  { key: 'QUALITY_VIEW', label: 'View In-Process Quality', category: 'Production & Assembly', description: 'View inspections, defects, quality history, and reports' },
+  { key: 'QUALITY_CONFIGURE', label: 'Configure Quality Checkpoints', category: 'Production & Assembly', description: 'Version inspection checklists and manage defect categories' },
+  { key: 'QUALITY_INSPECT', label: 'Perform Quality Inspections', category: 'Production & Assembly', description: 'Submit initial inspections and re-inspections' },
+  { key: 'QUALITY_REWORK', label: 'Manage Corrective Actions and Rework', category: 'Production & Assembly', description: 'Assign corrective actions and supervise rework job cards' },
+  { key: 'QUALITY_REWORK_EXECUTE', label: 'Execute Assigned Rework', category: 'Production & Assembly', description: 'Record work, labour, and material consumption on assigned rework cards' },
+  { key: 'QUALITY_DISPOSITION', label: 'Approve Quality Dispositions', category: 'Production & Assembly', description: 'Approve configured conditional dispositions and reopen resolved defects' },
 
   // Sales Enquiries & Quotes (KMSICAMS-2)
   { key: 'ENQUIRIES_VIEW', label: 'View Sales Enquiries', category: 'Sales Pipeline', description: 'Access customer price enquiries and vehicle quotations' },
